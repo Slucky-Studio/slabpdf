@@ -1,0 +1,37 @@
+[
+ {
+  "file": "PP-OCRv6_tiny_det.ort",
+  "da": "detection/ort/PP-OCRv6_tiny_det.ort",
+  "sha256": "2816e82d26a09d6af722492f80f3059d458377c084eca88f34d84ddf9b385580"
+ },
+ {
+  "file": "PP-OCRv6_small_det.ort",
+  "da": "detection/ort/PP-OCRv6_small_det.ort",
+  "sha256": "c21be8d8268f0f45e2693b1d52432a290a56d008f6c1ff28b4baa7c35bab250e"
+ },
+ {
+  "file": "PP-OCRv6_tiny_rec.ort",
+  "da": "recognition/ort/PP-OCRv6_tiny_rec.ort",
+  "sha256": "efc46adf1bde1e05b58748268abb0e71791bfa8616c435676bbca13d1ea47767"
+ },
+ {
+  "file": "PP-OCRv6_small_rec.ort",
+  "da": "recognition/ort/PP-OCRv6_small_rec.ort",
+  "sha256": "40bccd9fa3ae2d14d724bf9d020c8f0edfc801489477b92f7449162a538366df"
+ },
+ {
+  "file": "ppocrv6_dict.txt",
+  "da": "recognition/ppocrv6_dict.txt",
+  "sha256": "41557512862dfe31970cf22407742b629725461dd84c0d8771bde9c87c2202c8"
+ },
+ {
+  "file": "ppocrv6_tiny_dict.txt",
+  "da": "recognition/ppocrv6_tiny_dict.txt",
+  "sha256": "2f3717bbd530b681b6db3be35cc485e8a41a932b9558b833986bf0894eb21f2d"
+ },
+ {
+  "file": "UVDoc_grid.onnx",
+  "da": "correction/UVDoc_grid.onnx",
+  "sha256": "5f7c399b3ecd8c9ba965cfa0a8ec5f5dd6e3ca6deef7b61a47b1b10dea54f168"
+ }
+]

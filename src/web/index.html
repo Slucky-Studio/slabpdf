@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SlabPDF: prove sul telefono</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SlabPDF">
+<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10161c" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone/icona-180.png"><link rel="stylesheet" href="stile.css">
+</head>
+<body data-versione="__VERSIONE__">
+<header><h1>SlabPDF</h1><p>Prove sul telefono. Non è ancora l'app: serve a misurare cosa regge il tuo iPhone.</p></header>
+<main>
+  <p id="avviso" class="avviso" hidden></p>
+
+  <section><h2>1. Prove automatiche</h2>
+    <p>Usano documenti finti. Durano qualche minuto, la prima volta scaricano circa 100 MB: meglio in Wi-Fi. Tieni lo schermo acceso.</p>
+    <button id="avvia" class="primario">Avvia le prove</button><ul id="elenco" class="elenco"></ul></section>
+
+  <section><h2>2. Scansione vera</h2>
+    <p>Metti un foglio su un tavolo e scatta in tutti e due i modi, così confrontiamo la qualità. Le foto restano sul telefono.</p>
+    <div id="mirino" class="mirino" hidden><video id="video" playsinline muted></video><canvas id="tratto"></canvas><span id="info"></span></div>
+    <div class="bottoni"><button id="apri">Apri la fotocamera dal vivo</button><button id="scatta" class="primario" hidden>Scatta dal video</button>
+      <label class="bottone">Scatta con la fotocamera di iOS<input id="foto" type="file" accept="image/*" capture="environment"></label>
+      <label class="bottone">Scegli una foto o un file<input id="file" type="file" accept="image/*"></label></div>
+    <p id="stato" class="stato" role="status"></p><ul id="esitiscan" class="elenco"></ul><div id="scansioni"></div></section>
+
+  <section><h2>3. Prove pesanti</h2>
+    <p>Qui è possibile che Safari chiuda o ricarichi la pagina: è proprio quello che voglio scoprire. Riaprila e il risultato sarà segnato.</p>
+    <ul id="pesanti" class="elenco"></ul>
+    <div class="bottoni"><button id="libre">Converti un Word con LibreOffice (78 MB)</button><button id="memoria">Misura la memoria</button></div></section>
+
+  <section><h2>4. Senza rete</h2>
+    <p>Finite le prove, metti il telefono in modalità aereo, chiudi e riapri questa pagina, poi premi il pulsante.</p>
+    <button id="offline">Prova senza rete</button><ul id="rete" class="elenco"></ul></section>
+</main>
+<footer><button id="copia" class="primario">Copia i risultati</button></footer>
+<script type="module" src="app.js"></script>
+</body></html>
