@@ -17,7 +17,9 @@ const isola = (r, corpo = r.body, tipo) => {
 };
 async function motore(url) {
   const c = await caches.open(MOTORI), g = await c.match(url); if (g) return g;
-  const r = await fetch(url); if (r.ok) await c.put(url, r.clone()); return r;
+  const r = await fetch(url); if (!r.ok) return r;
+  // prima in archivio, poi letto da lì: così i file grandi non restano due volte in memoria
+  try { await c.put(url, r); return (await c.match(url)) || fetch(url); } catch { return fetch(url); }
 }
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url); if (e.request.method !== "GET" || u.origin !== self.location.origin) return;

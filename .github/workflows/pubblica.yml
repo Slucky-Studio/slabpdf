@@ -21,7 +21,16 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    outputs: { url: "${{ steps.d.outputs.page_url }}" }
     environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
       - id: d
         uses: actions/deploy-pages@v4
+  verifica:
+    needs: deploy
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { motore: [webkit, chromium] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --no-save --no-audit --no-fund playwright@1.57.0 && npx playwright install --with-deps ${{ matrix.motore }}
+      - run: node scripts/verifica.mjs ${{ matrix.motore }} ${{ needs.deploy.outputs.url }} "$(git rev-parse HEAD)"

@@ -43,4 +43,5 @@ for (const { file, da, sha256 } of elenco) {
 const versione = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
 await writeFile(out + "sw.js", (await readFile("src/web/sw.js", "utf8")).replaceAll("__VERSIONE__", versione));
 await writeFile(out + "index.html", (await readFile(out + "index.html", "utf8")).replaceAll("__VERSIONE__", versione));
+await writeFile(out + "commit.txt", process.env.GITHUB_SHA || "locale");
 console.log("dist pronta, versione", versione);

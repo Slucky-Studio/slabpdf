@@ -45,6 +45,7 @@ const campione = async (n) => createImageBitmap(await (await fetch("campioni/" +
 const attesa = (async () => (await (await fetch("campioni/testo.json")).json()).join("\n"))(); attesa.catch(() => {});
 
 /* ---------- 1. prove automatiche ---------- */
+const serve = (b) => { if (!b) throw new Error("saltata, perché la prova delle immagini non è riuscita"); return b; };
 let raddrizzata, pulita; // scansione a colori (per PaddleOCR) e in bianco e nero (per Tesseract, che salta le zone in ombra)
 const A = "#elenco";
 const PROVE = [
@@ -70,7 +71,7 @@ const PROVE = [
   ["password", "Password AES-256", async () => { const r = await (await pdf()).chiedi("password"); libera("pdf"); return [r.ok ? "ok" : "no", `Chiuso, rifiutata la password sbagliata, riaperto in ${s1(r.ms)}`]; }],
   ["tesseract", "OCR Tesseract, italiano", async (passo) => {
     const t = performance.now(), w = await createWorker("ita", OEM.LSTM_ONLY, { workerPath: u("vendor/tess/worker.min.js"), corePath: u("vendor/tess"), langPath: u("vendor/tess"), workerBlobURL: false, cacheMethod: "none" }), t1 = performance.now();
-    try { passo("sto leggendo la pagina"); const c = tela(pulita), r = await w.recognize(c), t2 = performance.now(); return esitoOcr(r.data.text, t2 - t1, t1 - t); } finally { await w.terminate(); }
+    try { passo("sto leggendo la pagina"); const c = tela(serve(pulita)), r = await w.recognize(c), t2 = performance.now(); return esitoOcr(r.data.text, t2 - t1, t1 - t); } finally { await w.terminate(); }
   }],
   ["paddle-tiny", "OCR PaddleOCR, modello piccolo", (p) => paddle("tiny", p)],
   ["paddle-small", "OCR PaddleOCR, modello medio", (p) => paddle("small", p)],
@@ -88,6 +89,7 @@ const controllaWord = (e) => ["sostituzione della caldaia", "1.450,00", "Seconda
 const tela = (b) => { const c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); return c; };
 async function esitoOcr(testo, ms, avvio) { const e = errori(await attesa, testo); return [e.cer < 0.05 ? "ok" : "att", `${s1(ms)} a pagina, ${num(e.cer * 100, 1)}% di caratteri sbagliati. Motore pronto in ${s1(avvio)}`]; }
 async function paddle(nome, passo) {
+  serve(raddrizzata);
   const o = new Operaio(u("workers/paddle.js"), { type: "module" });
   try { const c = await o.chiedi("carica", [nome, FILI]); passo("sto leggendo la pagina"); const r = await o.chiedi("leggi", [await createImageBitmap(raddrizzata)]); const e = await esitoOcr(r.testo, r.ms, c.ms); e[1] += `, ${FILI} thread`; return e; } finally { o.chiudi(); }
 }
