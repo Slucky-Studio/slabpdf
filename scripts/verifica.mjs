@@ -2,7 +2,8 @@
 import * as pw from "playwright";
 const [motore, url, commit] = process.argv.slice(2), avviso = (tipo, t) => console.log(`::${tipo} title=${motore}::${t.replace(/\r?\n/g, " ")}`);
 for (let i = 0; ; i++) { const t = await fetch(url + "commit.txt?" + Date.now()).then((r) => r.ok ? r.text() : "").catch(() => ""); if (!commit || t.trim() === commit) break; if (i > 20) { avviso("error", "il sito pubblicato non è questa versione: controllare Settings, Pages, Source = GitHub Actions"); process.exit(1); } await new Promise((r) => setTimeout(r, 6000)); }
-const b = await pw[motore].launch(), pg = await (await b.newContext({ viewport: { width: 414, height: 896 }, deviceScaleFactor: 2 })).newPage();
+// profilo su disco: in una finestra privata WebKit non concede l'archivio dei file
+const b = await pw[motore].launchPersistentContext("/tmp/profilo-" + motore, { viewport: { width: 414, height: 896 }, deviceScaleFactor: 2 }), pg = b.pages()[0] || await b.newPage();
 pg.on("pageerror", (e) => avviso("warning", "errore di pagina: " + e.message));
 await pg.goto(url); await pg.waitForTimeout(5000);
 const lancia = async (id, attesa, ms) => { await pg.click(id); await pg.waitForFunction(attesa, null, { timeout: ms }).catch((e) => avviso("warning", `${id}: ${e.message.slice(0, 200)}`)); };
