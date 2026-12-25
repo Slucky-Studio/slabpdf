@@ -4,6 +4,7 @@ import { cercaFoglio, vediFoglio, proporzione } from "../lib/foglio.js";
 import { creaRete } from "../lib/rete-foglio.js";
 import { tratti, allinea, telaUnita, nuovaTela, stendi, sbianca, prodotto, IDENTITA } from "../lib/unione.js";
 import { area } from "../lib/foglio.js";
+import { cartaChiara } from "../lib/carta.js";
 import { scala, lunga, misura, tagliA4 } from "../lib/misure.js";
 let cv, dritta, rete;
 const ms = () => performance.now();
@@ -20,7 +21,7 @@ const piccola = (d) => { const k = Math.min(1, 720 / Math.max(d.width, d.height)
 /** Bordi in frazioni 0..1, oppure null. */
 async function cerca(d, guida) { const { width: w, height: h } = d, r = await cercaFoglio(d.data, w, h, rete, guida && guida.map((q) => ({ x: q.x * w, y: q.y * h })), quadrilateri(cv, d.data, w, h)); return r && r.punti.map((q) => ({ x: q.x / w, y: q.y / h })); }
 async function taglia(d, p) {
-  const { width: W, height: H } = d, q = p.map((z) => ({ x: z.x * W, y: z.y * H })), tutta = q.every((z, i) => Math.hypot(z.x - INTERA[i].x * W, z.y - INTERA[i].y * H) < 2), r = tutta ? raddrizzaIntera(d) : raddrizza(cv, d.data, W, H, q, 3508, lunga(W, H) ? 0 : proporzione(q, W, H)), c = new OffscreenCanvas(r.width, r.height);
+  const { width: W, height: H } = d, q = p.map((z) => ({ x: z.x * W, y: z.y * H })), lato = (a, b) => Math.hypot(q[a].x - q[b].x, q[a].y - q[b].y), tutta = q.every((z, i) => Math.hypot(z.x - INTERA[i].x * W, z.y - INTERA[i].y * H) < 2), r = tutta ? raddrizzaIntera(d) : raddrizza(cv, d.data, W, H, q, 3508, lunga(lato(0, 1), lato(1, 2)) ? 0 : proporzione(q, W, H)), c = new OffscreenCanvas(r.width, r.height);
   c.getContext("2d").putImageData(new ImageData(r.data, r.width, r.height), 0, 0); const blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }); c.width = c.height = 0; return blob;
 }
 servi({
@@ -73,12 +74,12 @@ servi({
     const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(o, W, H), 0, 0); return { blob: await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }) };
   },
   /** Un pezzo di documento lungo: lo salva ridotto e cerca dove va rispetto ai precedenti (dall'ultimo in giù). */
-  async pezzo(b, prima, verso) {
+  async pezzo(b, prima) {
     const k = Math.min(1, 2200 / Math.max(b.width, b.height)), w = Math.round(b.width * k), h = Math.round(b.height * k), c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
     x.drawImage(b, 0, 0, w, h); b.close(); const d = x.getImageData(0, 0, w, h), blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
     let meglio = null; const mio = prima.length && tratti(cv, d.data, w, h);
     for (let i = prima.length - 1; i >= 0 && i >= prima.length - 6; i--) {
-      const p = await createImageBitmap(prima[i]), q = daBitmap(p), r = allinea(cv, mio, tratti(cv, q.data, q.width, q.height), verso);
+      const p = await createImageBitmap(prima[i]), q = daBitmap(p), r = allinea(cv, mio, tratti(cv, q.data, q.width, q.height));
       if (r && (!meglio || r.sicuro > meglio.sicuro || r.concordanza > meglio.concordanza)) meglio = { ...r, con: i };
       if (meglio?.sicuro) break;
     }
@@ -93,7 +94,11 @@ servi({
     const d = { data: tela.data, width: t.w, height: t.h };
     for (let j = 3; j < d.data.length; j += 4) d.data[j] = 255; // il vuoto per ora è nero: la ricerca del foglio lo tratta da tavolo
     let coperti = 0; for (const v of tela.lontano) if (v) coperti++;
-    let punti = null; try { const p = await cerca(piccola(d)); if (p && area(p) * t.w * t.h > coperti * 0.6) punti = p; } catch {}
+    // Prima la carta chiara; i bordi del modello valgono se prendono all'incirca la stessa zona (sono più precisi).
+    let punti = null; try {
+      const chiara = cartaChiara(cv, d.data, t.w, t.h)?.map((q) => ({ x: q.x / t.w, y: q.y / t.h })), modello = await cerca(piccola(d)), r = chiara && modello ? area(modello) / area(chiara) : 0;
+      punti = r > 0.92 && r < 1.12 ? modello : chiara || (modello && area(modello) * t.w * t.h > coperti * 0.25 ? modello : null);
+    } catch {}
     sbianca(tela);
     const c = new OffscreenCanvas(t.w, t.h); c.getContext("2d").putImageData(new ImageData(d.data, t.w, t.h), 0, 0); const orig = await c.convertToBlob({ type: "image/jpeg", quality: 0.92 }); c.width = c.height = 0;
     return { orig, punti: punti || INTERA, trovato: !!punti, blob: punti ? await taglia(d, punti) : orig, w: t.w, h: t.h };

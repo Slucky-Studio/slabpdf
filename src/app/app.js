@@ -31,9 +31,9 @@ let ritorno = null; // foto partite da uno strumento: dopo il salvataggio si tor
 ui.entra.home = () => { ritorno = null; };
 // Un solo selettore per PDF e foto: il menu è quello di iOS, e il tipo di file dice cosa farne.
 let chiede; // lo strumento che aspetta il documento (vuoto: si importa dalla Home)
-A.importa = (poi) => { chiudi(); chiede = poi; $("#ftutto").click(); };
+A.importa = (poi) => { chiede = poi; $("#ftutto").click(); }; // il foglio resta aperto sotto il menu di iOS: si chiude solo a file scelti
 async function importaTutto(file) {
-  const poi = chiede, ePdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name), pdf = file.filter(ePdf), foto = file.filter((f) => !ePdf(f));
+  chiudi(); const poi = chiede, ePdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name), pdf = file.filter(ePdf), foto = file.filter((f) => !ePdf(f));
   if (!poi && !foto.length) { inCartella = ""; return importaPdf(pdf); }
   const nuovi = []; for (const f of pdf) try { nuovi.push(await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }))); } catch (e) { nota(`${f.name}: ${e.message}`); }
   if (!foto.length) return poi(nuovi);

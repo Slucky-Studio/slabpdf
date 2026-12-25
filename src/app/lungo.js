@@ -1,24 +1,23 @@
-// Documenti lunghi: scatti a tratti con l'ultimo pezzo in trasparenza, unione automatica e correzione a mano.
+// Documenti lunghi: una foto o più scatti dall'alto in basso, unione e ritaglio automatici, correzione a mano.
 import { $, ui, nota, apri, chiudi } from "./ui.js";
 import { chiedi } from "./motori.js"; import { leggiVario, salvaVario } from "./archivio.js";
 import { porta, prodotto, IDENTITA } from "../lib/unione.js";
-const VERSI = { giu: ["Scendo ↓", "translateY(-70%)", "Scendi"], destra: ["Vado a destra →", "translateX(-70%)", "Vai a destra"], sinistra: ["Vado a sinistra ←", "translateX(70%)", "Vai a sinistra"] };
-let S, pezzi = [], verso = "giu", on = false, occupato = false, url, urlDi;
+let S, pezzi = [], on = false, occupato = false, url, urlDi;
 const tieni = () => salvaVario("lungo", pezzi.length ? pezzi : undefined).catch(() => nota("Attenzione: i pezzi non si salvano, spazio finito"));
 function mostra() {
   if (!on) return; const n = pezzi.length, u = pezzi[n - 1];
-  $("#npag").textContent = n; $("#pila").style.visibility = n ? "" : "hidden"; $("#rifa").disabled = !n || occupato; $("#fine").disabled = !n || occupato; $("#verso").textContent = VERSI[verso][0];
-  if (urlDi !== u?.blob) { URL.revokeObjectURL(url); urlDi = u?.blob; url = u ? URL.createObjectURL(u.blob) : ""; if (u) $("#ombra").src = $("#pila img").src = url; }
-  $("#ombra").hidden = !u; $("#ombra").style.transform = VERSI[verso][1]; avviso();
+  $("#npag").textContent = n; $("#pila").style.visibility = n ? "" : "hidden"; $("#rifa").disabled = !n || occupato; $("#fine").disabled = !n || occupato;
+  if (urlDi !== u?.blob) { URL.revokeObjectURL(url); urlDi = u?.blob; url = u ? URL.createObjectURL(u.blob) : ""; if (u) $("#pila img").src = url; }
+  avviso();
 }
-function avviso() { if (on) $("#avv").textContent = occupato ? "Unisco, tieni il telefono" : pezzi.length ? `${VERSI[verso][2]} e sovrapponi la parte in trasparenza` : "Inquadra da vicino il primo tratto, poi scatta"; }
-function attivo(v) { on = v; $("#cam").classList.toggle("lungo", v); $("#lunghi").hidden = !v; $("#ombra").hidden = true; urlDi = undefined; mostra(); }
+function avviso() { if (on) $("#avv").textContent = occupato ? "Unisco, tieni il telefono" : pezzi.length ? "Finito? Tocca Fine. Se no, scendi un po' e scatta" : "Ci sta tutto? Uno scatto. Se no, parti dall'alto"; }
+function attivo(v) { on = v; $("#cam").classList.toggle("lungo", v); $("#lunghi").hidden = !v; urlDi = undefined; mostra(); }
 async function scatta() {
   const v = S.video(); if (occupato || !v.videoWidth) return; occupato = true; mostra();
   try {
     if (pezzi.length >= 20) throw new Error("20 pezzi è il massimo per un documento: tocca Fine");
     const c = S.fotogramma(v), b = await createImageBitmap(c); c.width = c.height = 0; $("#lampo2").animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 260 });
-    const r = await chiedi("img", "pezzo", [b, pezzi.map((p) => p.blob), verso], [b]);
+    const r = await chiedi("img", "pezzo", [b, pezzi.map((p) => p.blob)], [b]);
     if (r.fermo) return nota("È lo stesso punto di prima: spostati un po'");
     const nuovo = { blob: r.blob, w: r.w, h: r.h, con: Math.max(0, r.con), T: r.T };
     if (!pezzi.length) { nuovo.H = IDENTITA; pezzi.push(nuovo); await tieni(); }
@@ -40,7 +39,7 @@ async function fine() {
 let A = null;
 const matrice = ({ x, y, s, r }, w, h) => { const c = Math.cos(r) * s, n = Math.sin(r) * s; return [c, -n, x - (c * w) / 2 + (n * h) / 2, n, c, y - (n * w) / 2 - (c * h) / 2, 0, 0, 1]; };
 function posaDa(T, p, rif) {
-  if (!T) return { x: rif.w * (verso === "giu" ? 0.5 : verso === "destra" ? 1.2 : -0.2), y: rif.h * (verso === "giu" ? 1.2 : 0.5), s: 1, r: 0 };
+  if (!T) return { x: rif.w * 0.5, y: rif.h * 1.2, s: 1, r: 0 };
   const [x, y] = porta(T, p.w / 2, p.h / 2), [a, b] = porta(T, 0, p.h / 2), [c, d] = porta(T, p.w, p.h / 2);
   return { x, y, s: Math.hypot(c - a, d - b) / p.w, r: Math.atan2(d - b, c - a) };
 }
@@ -79,7 +78,6 @@ export const Lungo = {
   correggi() { const u = pezzi[pezzi.length - 1]; if (!u || occupato) return; if (pezzi.length < 2) return nota("Con un pezzo solo non c'è niente da allineare"); apriAllinea(u, true); },
   async avvia(scanner) {
     S = scanner; lega(); pezzi = (await leggiVario("lungo").catch(() => 0)) || [];
-    $("#verso").onclick = () => { const k = Object.keys(VERSI); verso = k[(k.indexOf(verso) + 1) % k.length]; mostra(); };
     $("#rifa").onclick = rifai; $("#fine").onclick = fine;
   },
 };
