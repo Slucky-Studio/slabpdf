@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import * as mupdf from "mupdf";
-import { ordina, testoRighe, fondi, piatto, spazi } from "../src/lib/lettura.js"; import { apri, esegui, testoDi, mettiTesto, trovaIn, haStrato, intoccabile } from "../src/lib/pdf-strumenti.js";
+import { ordina, testoRighe, fondi, piatto, spazi, senzaScarti } from "../src/lib/lettura.js"; import { apri, esegui, testoDi, mettiTesto, trovaIn, haStrato, intoccabile } from "../src/lib/pdf-strumenti.js";
 const z = (t, x, y, w, h = 0.015, c = 0.95) => ({ t, x, y, w, h, c }), pulito = (s) => s.replace(/\s+/g, " ").trim();
 const vuota = (n = 1, ruota = 0) => { const d = new mupdf.PDFDocument(); for (let i = 0; i < n; i++) d.insertPage(-1, d.addPage([0, 0, 595, 842], ruota, {}, "0.9 g 60 700 200 30 re f")); return d.saveToBuffer("compress").asUint8Array().slice(); };
 const RIGHE = [[z("Perché la società è così: € 128,47", 0.1, 0.1, 0.5)], [z("Bolletta", 0.1, 0.14, 0.12), z("n. 2026/0048 «prova» ≤ Ω", 0.5, 0.14, 0.4)]];
@@ -34,3 +34,8 @@ test("rileggere sostituisce il testo; gli altri strumenti lo conservano", () => 
 test("un PDF cifrato o firmato non si riscrive", () => { const d = apri(mupdf, vuota()); assert.equal(intoccabile(d), false); d.getTrailer().get("Root").put("AcroForm", { SigFlags: 3 }); assert.equal(intoccabile(d), true); const p = esegui(mupdf, "Password", [apri(mupdf, vuota())], { pw: "x" }).file[0].by; assert.equal(intoccabile(apri(mupdf, p, "x")), true); });
 test("ricerca senza accenti, con la posizione d'origine", () => { const { s, da } = piatto("È  l’Università"); assert.equal(s, "e l'universita"); assert.equal(da[2], 3); });
 test("spazi mancanti dopo la punteggiatura, senza toccare ore, numeri e indirizzi", () => { for (const [a, b] of [["Scadenza pagamento:05/12/2026", "Scadenza pagamento: 05/12/2026"], ["Bolletta n.2026/1", "Bolletta n. 2026/1"], ["ore 8:30, € 1.235,80", "ore 8:30, € 1.235,80"], ["https://casa:80/a,b", "https://casa:80/a,b"], ["S.p.A. S.r.l.", "S.p.A. S.r.l."]]) assert.equal(spazi(a), b); });
+test("trame e disegni non diventano testo; numeri e codici veri restano", () => {
+  const p = (t, c) => ({ t, c }), tappeto = ["i", "©", "?", "A", "e", ".", "4", "8", "2", "X"].map((t) => p(t, 0.6));
+  assert.deepEqual(senzaScarti([...tappeto, p("OOD", 0.59)]), []); assert.deepEqual(senzaScarti([p("mnmL urerendmm n ro", 0.54)]), []);
+  assert.deepEqual(senzaScarti([p("Totale", 0.94), p("3", 0.95), p("12", 0.9), p("x", 0.55), p("47,50", 0.63)]).map((x) => x.t), ["Totale", "3", "12", "47,50"]);
+});

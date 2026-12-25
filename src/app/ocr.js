@@ -1,6 +1,6 @@
 // Lettura del testo in sottofondo. Una coda, una pagina per volta: si ferma mentre si scansiona e riprende da dove era rimasta.
 import { ui, mem } from "./ui.js"; import * as AR from "./archivio.js"; import { chiedi, spegni } from "./motori.js";
-import { ordina, testoRighe, fondi, daTess, piatto } from "../lib/lettura.js";
+import { ordina, testoRighe, fondi, daTess, piatto, senzaScarti } from "../lib/lettura.js";
 const testi = new Map(), coda = [], OCCUPATE = ["cam", "rev", "bor", "gom", "posa", "big"], u = (p) => new URL(p, document.baseURI).href;
 let A, cambiato = () => {}, ora = null, gira = false, riposo;
 const dormi = (ms) => new Promise((r) => setTimeout(r, ms)), vuoto = (t) => !t || !t.some((x) => x.trim());
@@ -41,9 +41,9 @@ async function lavora(l) {
         await chiedi("pdf", "ocrViva", [blob]); // se iOS ha chiuso il motore, il documento si riapre
         const c = await immagine(i, p, fonti?.length === inf.n ? fonti[i] : null), b = await createImageBitmap(c.tela), r = await chiedi("ocr", "pagina", [b], [b]); let pezzi = r.pezzi;
         if (l.modo === "preciso") { tess ||= await tesseract(); const foto = await new Promise((k2, no) => c.tela.toBlob((z) => (z ? k2(z) : no(new Error("memoria finita"))), "image/jpeg", 0.95)), { data } = await tess.recognize(foto, {}, { blocks: true }); pezzi = fondi(pezzi, daTess(data, c.tela.width, c.tela.height), c.tela.height / c.tela.width); }
-        c.tela.width = c.tela.height = 0; fatte[i] = ordina(pezzi).map((r2) => r2.map(c.sposta)); await AR.salvaVario(chiaveP, { modo: l.modo, rifai: l.rifai, fatte });
+        c.tela.width = c.tela.height = 0; fatte[i] = ordina(senzaScarti(pezzi)).map((r2) => r2.map(c.sposta)); await AR.salvaVario(chiaveP, { modo: l.modo, rifai: l.rifai, fatte });
       }
-      t[i] = testoRighe(fatte[i]) || p.testo;
+      t[i] = testoRighe(fatte[i]) || (p.nostro ? "" : p.testo);
     }
     const nuove = Object.keys(fatte).length; let solo = 0;
     if (nuove) {

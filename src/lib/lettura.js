@@ -57,6 +57,12 @@ export const testoRighe = (righe) => {
   for (const r of righe) { const y = mediana(r.map((p) => p.y)); if (su !== undefined) s += y - su > alt * 2.6 ? "\n\n" : "\n"; s += r.map((p) => p.t).join(" "); su = y; }
   return s;
 };
+/** Via la spazzatura di trame e disegni: pezzi corti e incerti; se poi non resta nessuna parola credibile, la pagina non ha testo. */
+export function senzaScarti(pezzi) {
+  const n = (p) => (p.t.match(/[\p{L}\p{N}]/gu) || []).length;
+  const buoni = pezzi.filter((p) => (n(p) > 2 ? p.c >= 0.5 : n(p) ? p.c >= 0.75 : p.c >= 0.9));
+  return buoni.some((p) => n(p) >= 3 && p.c >= 0.7) ? buoni : [];
+}
 /** Il modello leggero salta spesso lo spazio dopo la punteggiatura: si rimette solo dove non c'è dubbio (non in ore, numeri, indirizzi). */
 export const spazi = (t) => (/:\/\/|www\.|@/.test(t) ? t : t.replace(/(\p{Ll}{3}[:;,])(?=[\p{L}\d€])/gu, "$1 ").replace(/(^|\s)([Nn]\.)(?=\d)/g, "$1$2 "));
 /** Per cercare: minuscole, senza accenti, apostrofi tutti uguali. Restituisce anche da dove viene ogni carattere. */
