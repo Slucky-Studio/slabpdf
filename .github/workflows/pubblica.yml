@@ -2,7 +2,7 @@ name: Test e pubblicazione
 on:
   push: { branches: [main] }
   workflow_dispatch:
-permissions: { contents: read, pages: write, id-token: write }
+permissions: { contents: read, pages: write, id-token: write, actions: read }
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   build:
@@ -24,6 +24,9 @@ jobs:
     outputs: { url: "${{ steps.d.outputs.page_url }}" }
     environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
+      # se in Settings, Pages la sorgente è ancora un ramo, GitHub pubblica anche il README: si aspetta che finisca, così l'app resta sopra
+      - run: sleep 20; for i in $(seq 40); do n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.path | startswith("dynamic/pages")) | select(.status != "completed")] | length'); [ "$n" = 0 ] && break; sleep 6; done
+        env: { GH_TOKEN: "${{ github.token }}" }
       - id: d
         uses: actions/deploy-pages@v4
   verifica:
