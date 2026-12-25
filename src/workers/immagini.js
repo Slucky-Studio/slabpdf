@@ -2,14 +2,17 @@ import { servi } from "../lib/rpc.js";
 import { cvPronto, quadrilateri, raddrizza, altoContrasto, grigioInRgba, filtra } from "../lib/immagini.js";
 import { cercaFoglio, vediFoglio, proporzione } from "../lib/foglio.js";
 import { creaRete } from "../lib/rete-foglio.js";
+import { tratti, allinea, telaUnita, nuovaTela, stendi, sbianca, prodotto, IDENTITA } from "../lib/unione.js";
+import { area } from "../lib/foglio.js";
+import { scala, lunga, misura, tagliA4 } from "../lib/misure.js";
 let cv, dritta, rete;
 const ms = () => performance.now();
 const daBitmap = (b, massimo = Infinity) => {
-  const k = Math.min(1, massimo / Math.max(b.width, b.height)), w = Math.round(b.width * k), h = Math.round(b.height * k);
+  const k = massimo === Infinity ? 1 : scala(b.width, b.height, massimo), w = Math.round(b.width * k), h = Math.round(b.height * k);
   const c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
   x.drawImage(b, 0, 0, w, h); b.close(); const d = x.getImageData(0, 0, w, h); c.width = c.height = 0; return d;
 };
-const raddrizzaIntera = (d) => { const k = Math.min(1, 3508 / Math.max(d.width, d.height)); return k === 1 ? { data: d.data, width: d.width, height: d.height } : raddrizza(cv, d.data, d.width, d.height, [{ x: 0, y: 0 }, { x: d.width, y: 0 }, { x: d.width, y: d.height }, { x: 0, y: d.height }]); };
+const raddrizzaIntera = (d) => { const k = scala(d.width, d.height); return k === 1 ? { data: d.data, width: d.width, height: d.height } : raddrizza(cv, d.data, d.width, d.height, [{ x: 0, y: 0 }, { x: d.width, y: 0 }, { x: d.width, y: d.height }, { x: 0, y: d.height }]); };
 const inBitmap = async (data, w, h) => createImageBitmap(new ImageData(data, w, h));
 const INTERA = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 /** Copia ridotta per la ricerca dei bordi. */
@@ -17,7 +20,7 @@ const piccola = (d) => { const k = Math.min(1, 720 / Math.max(d.width, d.height)
 /** Bordi in frazioni 0..1, oppure null. */
 async function cerca(d, guida) { const { width: w, height: h } = d, r = await cercaFoglio(d.data, w, h, rete, guida && guida.map((q) => ({ x: q.x * w, y: q.y * h })), quadrilateri(cv, d.data, w, h)); return r && r.punti.map((q) => ({ x: q.x / w, y: q.y / h })); }
 async function taglia(d, p) {
-  const { width: W, height: H } = d, q = p.map((z) => ({ x: z.x * W, y: z.y * H })), tutta = q.every((z, i) => Math.hypot(z.x - INTERA[i].x * W, z.y - INTERA[i].y * H) < 2), r = tutta ? raddrizzaIntera(d) : raddrizza(cv, d.data, W, H, q, 3508, proporzione(q, W, H)), c = new OffscreenCanvas(r.width, r.height);
+  const { width: W, height: H } = d, q = p.map((z) => ({ x: z.x * W, y: z.y * H })), tutta = q.every((z, i) => Math.hypot(z.x - INTERA[i].x * W, z.y - INTERA[i].y * H) < 2), r = tutta ? raddrizzaIntera(d) : raddrizza(cv, d.data, W, H, q, 3508, lunga(W, H) ? 0 : proporzione(q, W, H)), c = new OffscreenCanvas(r.width, r.height);
   c.getContext("2d").putImageData(new ImageData(r.data, r.width, r.height), 0, 0); const blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }); c.width = c.height = 0; return blob;
 }
 servi({
@@ -61,13 +64,46 @@ servi({
     const d = daBitmap(b, 3508), W = d.width, H = d.height, o = filtra(cv, d.data, W, H, "colore"), n = W * H;
     const scuro = new Uint8Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) { const v = Math.min(o[j], o[j + 1], o[j + 2]); if (v > 212) o[j] = o[j + 1] = o[j + 2] = 255; else scuro[i] = 255; }
     const bin = cv.matFromArray(H, W, cv.CV_8UC1, scuro), et = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat(), tanti = cv.connectedComponentsWithStats(bin, et, st, ce, 8, cv.CV_32S);
-    const piccolo = Math.max(6, Math.round((Math.max(W, H) / 1000) ** 2 * 7)), eti = et.data32S, S = st.data32S, grandi = new Uint8Array(n);
+    const piccolo = Math.max(6, Math.round((misura(W, H) / 1000) ** 2 * 7)), eti = et.data32S, S = st.data32S, grandi = new Uint8Array(n);
     for (let i = 0; i < n; i++) if (eti[i] && S[eti[i] * 5 + 4] >= piccolo) grandi[i] = 255;
     // un puntino vicino a una scritta è un accento o un punto: resta
-    const g = cv.matFromArray(H, W, cv.CV_8UC1, grandi), l = 2 * Math.round(Math.max(W, H) / 200) + 1, ker = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(l, l)); cv.dilate(g, g, ker);
+    const g = cv.matFromArray(H, W, cv.CV_8UC1, grandi), l = 2 * Math.round(misura(W, H) / 200) + 1, ker = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(l, l)); cv.dilate(g, g, ker);
     const vicino = g.data; for (let i = 0, j = 0; i < n; i++, j += 4) if (eti[i] && S[eti[i] * 5 + 4] < piccolo && !vicino[i]) o[j] = o[j + 1] = o[j + 2] = 255;
     [bin, et, st, ce, g, ker].forEach((m) => m.delete());
     const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(o, W, H), 0, 0); return { blob: await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }) };
+  },
+  /** Un pezzo di documento lungo: lo salva ridotto e cerca dove va rispetto ai precedenti (dall'ultimo in giù). */
+  async pezzo(b, prima, verso) {
+    const k = Math.min(1, 2200 / Math.max(b.width, b.height)), w = Math.round(b.width * k), h = Math.round(b.height * k), c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(b, 0, 0, w, h); b.close(); const d = x.getImageData(0, 0, w, h), blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+    let meglio = null; const mio = prima.length && tratti(cv, d.data, w, h);
+    for (let i = prima.length - 1; i >= 0 && i >= prima.length - 6; i--) {
+      const p = await createImageBitmap(prima[i]), q = daBitmap(p), r = allinea(cv, mio, tratti(cv, q.data, q.width, q.height), verso);
+      if (r && (!meglio || r.sicuro > meglio.sicuro || r.concordanza > meglio.concordanza)) meglio = { ...r, con: i };
+      if (meglio?.sicuro) break;
+    }
+    // quasi fermo sul pezzo precedente: non aggiunge niente
+    const fermo = meglio?.sicuro && Math.hypot(meglio.dx, meglio.dy) < 0.06;
+    return { blob, w, h, T: meglio?.H || null, con: meglio?.con ?? prima.length - 1, sicuro: !prima.length || !!meglio?.sicuro, fermo };
+  },
+  /** Fonde i pezzi e prova a togliere il tavolo. Il risultato è una pagina come le altre: i bordi si possono rifare. */
+  async unisci(pezzi) {
+    const t = telaUnita(pezzi), tela = nuovaTela(t.w, t.h);
+    for (const p of pezzi) { const q = daBitmap(await createImageBitmap(p.blob)); stendi(tela, q.data, q.width, q.height, prodotto(t.M, p.H)); }
+    const d = { data: tela.data, width: t.w, height: t.h };
+    for (let j = 3; j < d.data.length; j += 4) d.data[j] = 255; // il vuoto per ora è nero: la ricerca del foglio lo tratta da tavolo
+    let coperti = 0; for (const v of tela.lontano) if (v) coperti++;
+    let punti = null; try { const p = await cerca(piccola(d)); if (p && area(p) * t.w * t.h > coperti * 0.6) punti = p; } catch {}
+    sbianca(tela);
+    const c = new OffscreenCanvas(t.w, t.h); c.getContext("2d").putImageData(new ImageData(d.data, t.w, t.h), 0, 0); const orig = await c.convertToBlob({ type: "image/jpeg", quality: 0.92 }); c.width = c.height = 0;
+    return { orig, punti: punti || INTERA, trovato: !!punti, blob: punti ? await taglia(d, punti) : orig, w: t.w, h: t.h };
+  },
+  /** Taglia una pagina lunga in fogli A4, fra una riga e l'altra. */
+  async a4(b) {
+    const d = daBitmap(b), W = d.width, t = tagliA4(d.data, W, d.height), H = Math.round(W * Math.SQRT2), out = [];
+    const tutto = await createImageBitmap(new ImageData(d.data, W, d.height));
+    for (let i = 0; i + 1 < t.length; i++) { const c = new OffscreenCanvas(W, H), x = c.getContext("2d"), alto = Math.min(H, t[i + 1] - t[i]); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); x.drawImage(tutto, 0, t[i], W, alto, 0, 0, W, alto); out.push(await c.convertToBlob({ type: "image/jpeg", quality: 0.85 })); c.width = c.height = 0; }
+    tutto.close(); return out;
   },
   async cerca(b) { return { punti: await cerca(daBitmap(b, 720)) }; },
   async applica(b, nome, forza) { const d = daBitmap(b, 3508), o = await inBitmap(filtra(cv, d.data, d.width, d.height, nome, forza), d.width, d.height); return { b: o, __trasferisci: [o] }; },

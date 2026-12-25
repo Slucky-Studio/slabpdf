@@ -19,7 +19,7 @@ function crea(n, segreto) {
 let letto; // documento aperto nel lettore
 let daLeggere; // documento aperto dalla lettura del testo, separato dal lettore
 const immagineDi = async (d, i, largo) => {
-  const p = d.loadPage(i), b = p.getBounds(), k = largo / (b[2] - b[0]), x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, true);
+  const p = d.loadPage(i), b = p.getBounds(), w0 = b[2] - b[0], h0 = b[3] - b[1], k = (h0 > w0 * 1.7 ? Math.min(largo, Math.sqrt((13e6 * w0) / h0)) : largo) / w0, x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, true);
   const w = x.getWidth(), h = x.getHeight(), st = x.getStride(), s = x.getPixels(), o = new Uint8ClampedArray(w * h * 4);
   for (let y = 0, j = 0; y < h; y++) for (let c = y * st, e = c + w * 3; c < e; c += 3, j += 4) { o[j] = s[c]; o[j + 1] = s[c + 1]; o[j + 2] = s[c + 2]; o[j + 3] = 255; }
   x.destroy(); p.destroy(); return new ImageData(o, w, h);
@@ -40,7 +40,7 @@ servi({
   async ocrApri(blob) { daLeggere?.destroy(); daLeggere = null; daLeggere = apri(mupdf, await byte(blob)); return { n: daLeggere.countPages(), intoccabile: intoccabile(daLeggere) }; },
   async ocrViva(blob) { if (!daLeggere) daLeggere = apri(mupdf, await byte(blob)); },
   ocrInfo(i) { const p = daLeggere.loadPage(i), b = p.getBounds(), testo = testoPagina(p).trim(); let foto = false; if (testo && testo.length < 30) p.toStructuredText("preserve-images").walk({ onImageBlock() { foto = true; } }); p.destroy(); return { w: b[2] - b[0], h: b[3] - b[1], testo, suo: testo.length >= 30 || (!!testo && !foto), nostro: haStrato(daLeggere, i) }; },
-  async ocrFoto(i, lato) { const p = daLeggere.loadPage(i), b = p.getBounds(); p.destroy(); const w = b[2] - b[0], h = b[3] - b[1], x = await createImageBitmap(await immagineDi(daLeggere, i, Math.max(1, Math.round((lato * w) / Math.max(w, h))))); return { b: x, __trasferisci: [x] }; },
+  async ocrFoto(i, lato) { const p = daLeggere.loadPage(i), b = p.getBounds(); p.destroy(); const w = b[2] - b[0], h = b[3] - b[1], x = await createImageBitmap(await immagineDi(daLeggere, i, h > w * 1.7 ? 1800 : Math.max(1, Math.round((lato * w) / Math.max(w, h))))); return { b: x, __trasferisci: [x] }; },
   /** Scrive il testo invisibile e controlla che il file nuovo si riapra prima di consegnarlo. */
   async ocrScrivi(blob, pagine) { const d = apri(mupdf, await byte(blob)), f = mettiTesto(mupdf, d, pagine); d.destroy(); const c = apri(mupdf, f.by.slice()), n = c.countPages(); c.destroy(); return { blob: new Blob([f.by], { type: "application/pdf" }), pagine: n }; },
   ocrChiudi() { daLeggere?.destroy(); daLeggere = null; },
@@ -55,7 +55,7 @@ servi({
   },
   async pdfDaFoto(lista, a4) {
     const doc = new mupdf.PDFDocument();
-    for (const b of lista) { const im = new mupdf.Image(await byte(b)), w = im.getWidth(), h = im.getHeight(), W = a4 ? (w > h ? 842 : 595) : w > h ? 842 : (842 * w) / h, H = a4 ? (w > h ? 595 : 842) : w > h ? (842 * h) / w : 842, k = Math.min(W / w, H / h), res = doc.addObject({ XObject: { I: doc.addImage(im) } });
+    for (const b of lista) { const im = new mupdf.Image(await byte(b)), w = im.getWidth(), h = im.getHeight(), alta = a4 && h > w * 1.7, W = alta ? 595 : a4 ? (w > h ? 842 : 595) : w > h ? 842 : (842 * w) / h, H = alta ? (595 * h) / w : a4 ? (w > h ? 595 : 842) : w > h ? (842 * h) / w : 842, k = Math.min(W / w, H / h), res = doc.addObject({ XObject: { I: doc.addImage(im) } });
       doc.insertPage(-1, doc.addPage([0, 0, W, H], 0, res, `q ${w * k} 0 0 ${h * k} ${(W - w * k) / 2} ${(H - h * k) / 2} cm /I Do Q`)); im.destroy(); }
     const by = doc.saveToBuffer("compress").asUint8Array().slice(); doc.destroy(); return new Blob([by], { type: "application/pdf" });
   },

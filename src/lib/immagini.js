@@ -1,5 +1,6 @@
 // Motore immagini di SlabPDF: bordi, prospettiva, bianco e nero ad alto contrasto.
 // Riceve `cv` (OpenCV.js) dall'esterno: funziona sia nel worker sia nei test.
+import { scala, misura } from "./misure.js";
 
 const ordina = (p) => {
   const s = [...p].sort((a, b) => a.x + a.y - (b.x + b.y));
@@ -74,7 +75,7 @@ export function raddrizza(cv, rgba, w, h, punti, massimo = 3508, rapporto = 0) {
   const [a, b, c, d] = punti;
   let lw = Math.max(dist(a, b), dist(d, c)), lh = Math.max(dist(a, d), dist(b, c));
   if (rapporto) { const sup = lw * lh; lw = Math.sqrt(sup / rapporto); lh = lw * rapporto; }
-  const k = Math.min(1, massimo / Math.max(lw, lh));
+  const k = scala(lw, lh, massimo);
   lw = Math.max(8, Math.round(lw * k)); lh = Math.max(8, Math.round(lh * k));
   const src = cv.matFromImageData({ data: rgba, width: w, height: h });
   const da = cv.matFromArray(4, 1, cv.CV_32FC2, punti.flatMap((p) => [p.x, p.y]));
@@ -90,10 +91,10 @@ export function raddrizza(cv, rgba, w, h, punti, massimo = 3508, rapporto = 0) {
 export function pulisciSfondo(cv, rgba, w, h) {
   const src = cv.matFromImageData({ data: rgba, width: w, height: h });
   const g = new cv.Mat(); cv.cvtColor(src, g, cv.COLOR_RGBA2GRAY); src.delete();
-  const k = Math.min(1, 420 / Math.max(w, h));
+  const k = Math.min(1, 420 / misura(w, h));
   const p = new cv.Mat(), sfondo = new cv.Mat();
   cv.resize(g, p, new cv.Size(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))), 0, 0, cv.INTER_AREA);
-  const lato = 2 * Math.round(Math.max(p.cols, p.rows) / 45) + 1;
+  const lato = 2 * Math.round(misura(p.cols, p.rows) / 45) + 1;
   const ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(lato, lato));
   cv.morphologyEx(p, p, cv.MORPH_CLOSE, ker); // cancella il testo, resta la carta con le ombre
   cv.medianBlur(p, p, Math.min(31, lato | 1));
@@ -119,7 +120,7 @@ export function altoContrasto(cv, rgba, w, h, forza = 50) {
   cv.GaussianBlur(m, largo, new cv.Size(0, 0), 3.2);
   cv.addWeighted(lisc, 2.3, largo, -1.3, 0, m);
   const g = new Uint8Array(m.data); [m, lisc, largo].forEach((x) => x.delete());
-  const raggio = Math.max(8, Math.round(Math.max(w, h) / 110));
+  const raggio = Math.max(8, Math.round(misura(w, h) / 110));
   const K = 0.44 - 0.0036 * forza;        // meno K = tratti più neri e pieni
   const morbido = 74 - 0.5 * forza;      // più forza = bordi più netti
   const piede = 172 + 0.24 * forza;       // sfondo = 255: sotto questa soglia è inchiostro anche se è un puntino isolato
@@ -193,12 +194,12 @@ export function filtra(cv, rgba, w, h, nome, forza = 50) {
     return grigioInRgba(g);
   }
   // colore: ogni canale diviso per la luce della carta (toglie ombre e dominante, tiene i colori)
-  const src = cv.matFromImageData({ data: rgba, width: w, height: h }), can = new cv.MatVector(), k = Math.min(1, 420 / Math.max(w, h)), out = new Uint8ClampedArray(w * h * 4);
+  const src = cv.matFromImageData({ data: rgba, width: w, height: h }), can = new cv.MatVector(), k = Math.min(1, 420 / misura(w, h)), out = new Uint8ClampedArray(w * h * 4);
   cv.split(src, can); src.delete(); const t = Uint8ClampedArray.from({ length: 256 }, (_, i) => i * 1.1 - 20);
   for (let c = 0; c < 3; c++) {
     const g = can.get(c), p = new cv.Mat(), s = new cv.Mat(), o = new cv.Mat();
     cv.resize(g, p, new cv.Size(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))), 0, 0, cv.INTER_AREA);
-    const l = 2 * Math.round(Math.max(p.cols, p.rows) / 45) + 1, ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(l, l));
+    const l = 2 * Math.round(misura(p.cols, p.rows) / 45) + 1, ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(l, l));
     cv.morphologyEx(p, p, cv.MORPH_CLOSE, ker); cv.GaussianBlur(p, p, new cv.Size(0, 0), l / 2); cv.resize(p, s, new cv.Size(w, h), 0, 0, cv.INTER_LINEAR); cv.divide(g, s, o, 255);
     const d = o.data; for (let i = 0, j = c; i < d.length; i++, j += 4) out[j] = t[d[i]];
     [g, p, s, o, ker].forEach((m) => m.delete());

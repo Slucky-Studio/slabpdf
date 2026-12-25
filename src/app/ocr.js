@@ -1,7 +1,8 @@
 // Lettura del testo in sottofondo. Una coda, una pagina per volta: si ferma mentre si scansiona e riprende da dove era rimasta.
 import { ui, mem } from "./ui.js"; import * as AR from "./archivio.js"; import { chiedi, spegni } from "./motori.js";
+import { scala, lunga } from "../lib/misure.js";
 import { ordina, testoRighe, fondi, daTess, piatto, senzaScarti } from "../lib/lettura.js";
-const testi = new Map(), coda = [], OCCUPATE = ["cam", "rev", "bor", "gom", "posa", "big"], u = (p) => new URL(p, document.baseURI).href;
+const testi = new Map(), coda = [], OCCUPATE = ["alli", "cam", "rev", "bor", "gom", "posa", "big"], u = (p) => new URL(p, document.baseURI).href;
 let A, cambiato = () => {}, ora = null, gira = false, riposo;
 const dormi = (ms) => new Promise((r) => setTimeout(r, ms)), vuoto = (t) => !t || !t.some((x) => x.trim());
 export const attiva = () => mem.get("leggi", true);
@@ -39,7 +40,7 @@ async function lavora(l) {
         await libero(); if (!resta()) throw new Error("documento eliminato"); if (l.stop) throw new Error("lettura fermata"); if (l.cede) return "cede";
         const k = prima?.id === d.id && prima.i === i ? prima.k + 1 : 1; if (k > 3 && !l.rifai) throw new Error("la lettura si è interrotta più volte"); mem.set("leggo", { id: d.id, i, k });
         await chiedi("pdf", "ocrViva", [blob]); // se iOS ha chiuso il motore, il documento si riapre
-        const c = await immagine(i, p, fonti?.length === inf.n ? fonti[i] : null), b = await createImageBitmap(c.tela), r = await chiedi("ocr", "pagina", [b], [b]); let pezzi = r.pezzi;
+        const c = await immagine(i, p, fonti?.length === inf.n ? fonti[i] : null); let pezzi = await aFette(c.tela);
         if (l.modo === "preciso") { tess ||= await tesseract(); const foto = await new Promise((k2, no) => c.tela.toBlob((z) => (z ? k2(z) : no(new Error("memoria finita"))), "image/jpeg", 0.95)), { data } = await tess.recognize(foto, {}, { blocks: true }); pezzi = fondi(pezzi, daTess(data, c.tela.width, c.tela.height), c.tela.height / c.tela.width); }
         c.tela.width = c.tela.height = 0; fatte[i] = ordina(senzaScarti(pezzi)).map((r2) => r2.map(c.sposta)); await AR.salvaVario(chiaveP, { modo: l.modo, rifai: l.rifai, fatte });
       }
@@ -54,11 +55,29 @@ async function lavora(l) {
     await AR.salvaVario(chiaveP); await AR.salvaVario("f:" + d.id);
   } finally { tess?.terminate(); chiedi("pdf", "ocrChiudi").catch(() => {}); }
 }
+/** Il modello rimpicciolisce tutta l'immagine: una pagina lunga va letta a fette sovrapposte, o le lettere spariscono. */
+async function aFette(tela) {
+  const W = tela.width, H = tela.height, leggi = async (b) => (await chiedi("ocr", "pagina", [b], [b])).pezzi;
+  if (!lunga(W, H) || H < W) return leggi(await createImageBitmap(tela));
+  const alto = Math.round(W * 1.4), passo = Math.round(alto * 0.85), out = [];
+  for (let y = 0, su = 0; su < H; y += passo) {
+    const h = Math.min(alto, H - y), fine = y + h >= H, giu = fine ? H : y + passo + (alto - passo) / 2; // ogni riga appartiene alla fetta in cui sta più lontana dal taglio
+    const gia = out.length;
+    for (const z of await leggi(await createImageBitmap(tela, 0, y, W, h))) {
+      const cy = y + (z.y + z.h / 2) * h, n = { ...z, y: (y + z.y * h) / H, h: (z.h * h) / H };
+      // sul confine la stessa riga può uscire da tutte e due le fette
+      const doppia = out.slice(0, gia).some((q) => { const sx = Math.min(q.x + q.w, n.x + n.w) - Math.max(q.x, n.x), sy = Math.min(q.y + q.h, n.y + n.h) - Math.max(q.y, n.y); return sx > 0.5 * Math.min(q.w, n.w) && sy > 0.5 * Math.min(q.h, n.h); });
+      if (cy >= su - h * 0.01 && cy < giu + h * 0.01 && !doppia) out.push(n);
+    }
+    su = giu;
+  }
+  return out;
+}
 /** La pagina da leggere. Per le scansioni appena fatte si usa la foto senza filtro, che si legge meglio; `sposta` riporta le posizioni sul foglio. */
 async function immagine(i, p, fonte) {
   const tela = document.createElement("canvas"), x = tela.getContext("2d");
   if (!fonte) { const { b } = await chiedi("pdf", "ocrFoto", [i, 3508]); tela.width = b.width; tela.height = b.height; x.drawImage(b, 0, 0); b.close(); return { tela, sposta: (z) => z }; }
-  const b = await createImageBitmap(fonte.blob), s = fonte.giro % 180, k0 = Math.min(1, 3508 / Math.max(b.width, b.height)), bw = Math.round(b.width * k0), bh = Math.round(b.height * k0); tela.width = s ? bh : bw; tela.height = s ? bw : bh;
+  const b = await createImageBitmap(fonte.blob), s = fonte.giro % 180, k0 = scala(b.width, b.height), bw = Math.round(b.width * k0), bh = Math.round(b.height * k0); tela.width = s ? bh : bw; tela.height = s ? bw : bh;
   x.translate(tela.width / 2, tela.height / 2); x.rotate((fonte.giro * Math.PI) / 180); x.drawImage(b, -bw / 2, -bh / 2, bw, bh); b.close();
   const k = Math.min(p.w / tela.width, p.h / tela.height), w = (tela.width * k) / p.w, h = (tela.height * k) / p.h, dx = (1 - w) / 2, dy = (1 - h) / 2, f = (z) => ({ ...z, x: dx + z.x * w, y: dy + z.y * h, w: z.w * w, h: z.h * h, ...(z.p && { p: z.p.map(f) }) });
   return { tela, sposta: f };
