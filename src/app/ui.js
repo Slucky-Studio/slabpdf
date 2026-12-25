@@ -3,7 +3,15 @@ export const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
 export const u = (i) => `<svg><use href="#${i}"/></svg>`, ic = (c, i) => `<span class="ic ${c}">${u(i)}</span>`;
 export const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem("slab-" + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("slab-" + k, JSON.stringify(v)); } catch {} } };
 let tn;
-export const nota = (t) => { const n = $("#nota"); n.textContent = t; n.classList.add("on"); clearTimeout(tn); tn = setTimeout(() => n.classList.remove("on"), 2600 + t.length * 25); };
+/** Messaggio breve. Con `annulla` mostra anche il pulsante per tornare indietro. */
+export const nota = (t, annulla) => { const n = $("#nota"); n.textContent = t; n.classList.toggle("con", !!annulla); if (annulla) { const b = document.createElement("button"); b.textContent = "Annulla"; b.onclick = () => { n.classList.remove("on", "con"); annulla(); }; n.append(b); } n.classList.add("on"); clearTimeout(tn); tn = setTimeout(() => n.classList.remove("on", "con"), annulla ? 7000 : 2600 + t.length * 25); };
+/** iOS a volte sposta tutta la pagina per la tastiera e la lascia spostata: la rimetto a posto e alzo i fogli sopra i tasti. */
+export function tieniFermo() {
+  const vv = window.visualViewport, su = () => { if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) { window.scrollTo(0, 0); document.documentElement.scrollTop = document.body.scrollTop = 0; } $("#app").scrollTop = 0; $("#app").scrollLeft = 0; };
+  const f = () => { const k = vv ? Math.max(0, Math.round($("#app").clientHeight - vv.height)) : 0; $("#app").style.setProperty("--tast", (k > 90 ? k : 0) + "px"); su(); };
+  vv?.addEventListener("resize", f); vv?.addEventListener("scroll", su); window.addEventListener("scroll", su, { passive: true }); $("#app").addEventListener("scroll", su, { passive: true });
+  document.addEventListener("focusout", () => { for (const t of [0, 120, 400]) setTimeout(f, t); }); document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(f, 60); });
+}
 const SCHEDE = ["home", "str", "sal", "imp"], entra = {}, esce = {};
 export const ui = { qui: "home", via: [], entra, esce,
   /** torna: 1 = sto tornando indietro, 2 = scorrimento annullato */
@@ -16,7 +24,7 @@ export const ui = { qui: "home", via: [], entra, esce,
   },
   indietro() { ui.vai(ui.via.pop() || "home", 1); } };
 export const chiudi = () => { $("#velo").classList.remove("on"); $("#fb").classList.remove("on"); document.activeElement?.blur?.(); };
-export function apri(t, h, dopo) { $("#nota").classList.remove("on"); $("#fb").innerHTML = `<header><h2>${t}</h2><button class="tondo lastra" data-chiudi aria-label="Chiudi">${u("x")}</button></header>${h}`; $("#fb").scrollTop = 0; $("#velo").classList.add("on"); $("#fb").classList.add("on"); dopo?.($("#fb")); }
+export function apri(t, h, dopo, extra = "") { $("#nota").classList.remove("on"); $("#fb").innerHTML = `<header><h2>${t}</h2><div>${extra}<button class="tondo lastra" data-chiudi aria-label="Chiudi">${u("x")}</button></div></header>${h}`; $("#fb").scrollTop = 0; $("#velo").classList.add("on"); $("#fb").classList.add("on"); dopo?.($("#fb")); }
 export const voce = (c, i, t, s, att) => `<button class="voce" ${att}>${ic(c, i)}<div><b>${t}</b>${s ? `<small>${s}</small>` : ""}</div></button>`;
 export const chiedi1 = (t, v, ok, fai, extra = "") => apri(t, `${extra}<input class="scrivi" id="nm" value="${esc(v)}" aria-label="${esc(t)}" maxlength="80" autocomplete="off"><button class="pieno grande" id="nmok" style="margin-top:16px">${ok}</button>`, () => { $("#nmok").onclick = () => { const x = $("#nm").value.trim(); if (!x) return nota("Scrivi un nome"); chiudi(); fai(x); }; });
 export const chiediPw = (n, sbagliata) => new Promise((ok) => { apri("Password", `<p class="nota2">${sbagliata ? "Password sbagliata, riprova. " : ""}${esc(n)} è protetto.</p><input class="scrivi" id="pw" type="password" autocomplete="off" aria-label="Password"><button class="pieno grande" id="pwok" style="margin-top:16px">Apri</button>`, () => { let fatto; const f = (v) => { if (!fatto) { fatto = 1; oss.disconnect(); ok(v); } }; const oss = new MutationObserver(() => { if (!$("#fb").classList.contains("on")) f(null); }); oss.observe($("#fb"), { attributes: true, attributeFilter: ["class"] }); $("#pwok").onclick = () => { const v = $("#pw").value; if (!v) return nota("Scrivi la password"); f(v); chiudi(); }; }); });

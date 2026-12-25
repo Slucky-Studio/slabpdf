@@ -2,7 +2,7 @@
 
 PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato sul telefono.
 
-**Stato: M1.** Funzionano: archivio e cartelle, lettore, importazione, condivisione, scanner di base (ricerca del foglio, scatto automatico, sei filtri, più pagine), 17 strumenti PDF, copia di sicurezza, uso senza rete. Nell'app compaiono solo gli strumenti che funzionano.
+**Stato: M1.** Funzionano: archivio e cartelle, lettore, importazione, condivisione, scanner di base (ricerca del foglio, scatto automatico, sei filtri, più pagine), 18 strumenti PDF, copia di sicurezza, uso senza rete. Nell'app compaiono solo gli strumenti che funzionano.
 
 **Mancano:** correzione manuale degli angoli e pagine curve (M2), lettura del testo con PDF ricercabile (M4), annotazioni, firma e oscuramento (M6), Word ed Excel (M7), firma digitale e confronto (M8).
 
