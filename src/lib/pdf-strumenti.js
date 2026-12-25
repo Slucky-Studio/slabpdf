@@ -1,3 +1,4 @@
+import { piatto } from "./lettura.js";
 // Operazioni sui PDF. Riceve `mupdf` da fuori: funziona nel worker e nei test.
 export function apri(mupdf, by, pw) {
   const illeggibile = () => new Error("Questo file non è un PDF leggibile"); let d;
@@ -16,20 +17,57 @@ function penna(mupdf, d) {
   return {
     largo: (s, c) => [...s].reduce((t, k) => t + f.advanceGlyph(f.encodeCharacter(k.codePointAt(0)), 0), 0) * c,
     /** Scrive sopra la pagina i, in coordinate di come la si vede (anche se è ruotata). */
-    scrivi(i, crea, alfa = 1, immagini = []) {
+    scrivi(i, crea, alfa = 1, immagini = [], segno = null, caratteri = []) {
       const p = d.findPage(i), [x0, y0, x1, y1] = riquadro(p), r = giro(p), L = r % 180 ? y1 - y0 : x1 - x0, A = r % 180 ? x1 - x0 : y1 - y0;
       const m = { 0: [1, 0, 0, 1, x0, y0], 90: [0, 1, -1, 0, x1, y0], 180: [-1, 0, 0, -1, x1, y1], 270: [0, -1, 1, 0, x0, y1] }[r];
       const vecchie = p.getInheritable("Resources"), ris = d.newDictionary(); // copia: le risorse possono essere condivise fra pagine
       if (vecchie.isDictionary()) vecchie.forEach((v, k) => ris.put(k, v));
-      for (const [tipo, nome, val] of [["Font", "SlabF", rif], ["ExtGState", "SlabG" + Math.round(alfa * 100), (gs[alfa] ||= d.addObject({ ca: alfa, CA: alfa }))]]) { const n = d.newDictionary(), o = ris.get(tipo); if (o.isDictionary()) o.forEach((v, k) => n.put(k, v)); n.put(nome, val); ris.put(tipo, n); }
+      for (const [tipo, nome, val] of [["Font", "SlabF", rif], ...caratteri.map(([n, v]) => ["Font", n, v]), ["ExtGState", "SlabG" + Math.round(alfa * 100), (gs[alfa] ||= d.addObject({ ca: alfa, CA: alfa }))]]) { const n = d.newDictionary(), o = ris.get(tipo); if (o.isDictionary()) o.forEach((v, k) => n.put(k, v)); n.put(nome, val); ris.put(tipo, n); }
       if (immagini.length) { const n = d.newDictionary(), o = ris.get("XObject"); if (o.isDictionary()) o.forEach((v, k) => n.put(k, v)); for (const [nome, val] of immagini) n.put(nome, val); ris.put("XObject", n); }
       p.put("Resources", ris);
       const c = p.get("Contents"), a = d.newArray(); a.push(d.addStream("q\n", {}));
       if (c.isArray()) c.forEach((v) => a.push(v)); else if (!c.isNull()) a.push(c);
-      a.push(d.addStream(`\nQ q ${m.join(" ")} cm /SlabG${Math.round(alfa * 100)} gs ${crea(L, A)} Q\n`, {})); p.put("Contents", a);
+      a.push(d.addStream(`\nQ q ${m.join(" ")} cm /SlabG${Math.round(alfa * 100)} gs ${crea(L, A)} Q\n`, segno || {})); p.put("Contents", a);
     },
     testo: (s, x, y, c, col = "0.1 0.1 0.12", mat) => `BT ${col} rg /SlabF ${c} Tf ${mat || "1 0 0 1"} ${x} ${y} Tm (${codifica(s)}) Tj ET`,
   };
+}
+/* ---- testo riconosciuto: invisibile, sopra la pagina, con un carattere senza disegni ---- */
+const VUOTO = "AAEAAAAKAIAAAwAgT1MvMkTfQ5AAAAEoAAAAYGNtYXAADABGAAABjAAAACxnbHlmAAAAAAAAAbwAAAABaGVhZC2+tSIAAACsAAAANmhoZWEDIgEuAAAA5AAAACRobXR4AfQAAAAAAYgAAAAEbG9jYQAAAAAAAAG4AAAABG1heHAAAgACAAABCAAAACBuYW1lA4MLXQAAAcAAAAA+cG9zdAADAAAAAAIAAAAAIAABAAAAAQAArwiSrF8PPPUAAwPoAAAAAOdUOiEAAAAA51Q6IQAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAMg/zgAAAH0AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAAABAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwH0AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPz8/PwAAAAAAAAMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAB9AAAAAAAAgAAAAMAAAAUAAMAAQAAABQABAAYAAAAAgACAAAAAP//AAD//wABAAAAAAAAAAAAAAAAAAIAHgADAAEECQABABIAAAADAAEECQACAA4AEgBTAGwAYQBiAFYAdQBvAHQAbwBSAGUAZwB1AGwAYQByAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+const esa = (s) => [...s].filter((c) => c.length === 1).map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+function carattereVuoto(d) {
+  const nome = (s) => d.newName(s), grezzo = Uint8Array.from(atob(VUOTO), (c) => c.charCodeAt(0));
+  const descr = d.addObject({ Type: nome("FontDescriptor"), FontName: nome("SlabVuoto"), Flags: 5, FontBBox: [0, 0, 500, 1000], ItalicAngle: 0, Ascent: 800, Descent: -200, CapHeight: 800, StemV: 80, FontFile2: d.addStream(grezzo, { Length1: grezzo.length }) });
+  const cid = d.addObject({ Type: nome("Font"), Subtype: nome("CIDFontType2"), BaseFont: nome("SlabVuoto"), CIDSystemInfo: { Registry: d.newString("Adobe"), Ordering: d.newString("Identity"), Supplement: 0 }, DW: 500, FontDescriptor: descr, CIDToGIDMap: d.addStream(new Uint8Array(131072), {}) });
+  const uni = d.addStream("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <FFFF> <0000> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end", {});
+  return d.addObject({ Type: nome("Font"), Subtype: nome("Type0"), BaseFont: nome("SlabVuoto"), Encoding: nome("Identity-H"), DescendantFonts: [cid], ToUnicode: uni });
+}
+const strato = (p) => { const c = p.get("Contents"); let r = null; if (c.isArray()) c.forEach((v) => { if (v.isStream() && !v.get("SlabOCR").isNull()) r = v; }); return r; };
+/** La pagina ha già il nostro testo riconosciuto? */
+export const haStrato = (d, i) => !!strato(d.findPage(i));
+/** Firmato digitalmente o cifrato: riscriverlo rovinerebbe la firma o i permessi. */
+export function intoccabile(d) { const t = d.getTrailer(), r = t.get("Root"), f = r.get("AcroForm"), s = f.isDictionary() ? f.get("SigFlags") : null; return !t.get("Encrypt").isNull() || !r.get("Perms").isNull() || !!(s && s.isNumber() && s.asNumber() & 1); }
+/** `pagine`: { numero: righe }, righe come le dà lib/lettura.js. Rileggere una pagina sostituisce il testo di prima. */
+export function mettiTesto(mupdf, d, pagine) {
+  const k = penna(mupdf, d); let car;
+  for (const [i, righe] of Object.entries(pagine)) {
+    const vecchio = strato(d.findPage(+i)); if (vecchio) vecchio.writeStream("\nQ\n"), vecchio.delete("SlabOCR"); // la "Q" chiude quella aperta prima della pagina
+    k.scrivi(+i, (L, A) => righe.map((r) => r.map((z, n) => {
+      const parole = z.p || (() => { const l = z.t.split(/\s+/).filter(Boolean), tot = k.largo(l.join(" "), 1) || 1; let x = 0; return l.map((t) => { const w = k.largo(t, 1), o = { t, x: z.x + (x / tot) * z.w, y: z.y, w: (w / tot) * z.w, h: z.h }; x += w + k.largo(" ", 1); return o; }); })();
+      const c = Math.max(1, z.h * A * 0.82), y = A * (1 - z.y - z.h) + z.h * A * 0.2; // stessa base per tutta la riga: così si seleziona bene
+      return parole.map((q, m) => { const e = esa(q.t); if (!e) return ""; const fine = m === parole.length - 1 && n === r.length - 1; return `${((100 * q.w * L) / ((e.length / 4) * 0.5 * c)).toFixed(2)} Tz 1 0 0 1 ${(q.x * L).toFixed(2)} ${y.toFixed(2)} Tm /SlabO ${c.toFixed(2)} Tf <${e}${fine ? "" : "0020"}> Tj`; }).join(" ");
+    }).join(" ")).map((s) => `BT 3 Tr ${s} ET`).join("\n"), 1, [], { SlabOCR: true }, [["SlabO", (car ||= carattereVuoto(d))]]);
+  }
+  return { by: salva(d), pagine: d.countPages() };
+}
+/** Riquadri (in frazioni) dove compare `q`: prima la frase intera, se non c'è le singole parole. */
+export function trovaIn(p, q) {
+  const c = []; let riga = 0, s = ""; const st = p.toStructuredText("preserve-whitespace"), b = p.getBounds(), L = b[2] - b[0], A = b[3] - b[1];
+  st.walk({ onChar(t, o, f, g, z) { c.push({ riga, da: s.length, x0: Math.min(z[0], z[4]), y0: Math.min(z[1], z[3], z[5], z[7]), x1: Math.max(z[2], z[6]), y1: Math.max(z[1], z[3], z[5], z[7]) }); s += t; }, endLine() { c.push({ riga, da: s.length, vuoto: 1 }); s += " "; riga++; } }); st.destroy();
+  const { s: t, da } = piatto(s), chi = piatto(q).s.trim(), out = []; if (!chi) return out;
+  const di = []; c.forEach((z, i) => { di[z.da] = i; });
+  const cerca = (k) => { for (let i = t.indexOf(k), n = 0; i >= 0 && n < 300; i = t.indexOf(k, i + k.length), n++) { const r = []; for (let j = i; j < i + k.length; j++) { const z = c[di[da[j]]]; if (!z || z.vuoto) continue; const u = r[r.length - 1]; if (u && u.riga === z.riga) { u.x0 = Math.min(u.x0, z.x0); u.x1 = Math.max(u.x1, z.x1); u.y0 = Math.min(u.y0, z.y0); u.y1 = Math.max(u.y1, z.y1); } else r.push({ ...z }); } if (r.length) out.push(r.map((u) => ({ x: (u.x0 - b[0]) / L, y: (u.y0 - b[1]) / A, w: (u.x1 - u.x0) / L, h: (u.y1 - u.y0) / A }))); } };
+  cerca(chi); if (!out.length && chi.includes(" ")) chi.split(" ").forEach(cerca); return out;
 }
 const nuovo = (mupdf, d, pagine) => { const n = new mupdf.PDFDocument(), m = n.newGraftMap(); for (const p of pagine) m.graftPage(-1, d, p); return n; };
 export const testoDi = (d) => { const t = []; for (let i = 0; i < d.countPages(); i++) t.push(d.loadPage(i).toStructuredText("preserve-whitespace").asText().trim()); return t; };
@@ -58,7 +96,7 @@ export const OPERAZIONI = {
   Password(m, [d], { pw }) { if (/[,\s]/.test(pw)) throw new Error("Usa una password senza virgole e senza spazi"); const n = d.countPages(); return { file: [{ by: salva(d, `garbage=2,compress,encrypt=aes-256,user-password=${pw},owner-password=${pw}`), pagine: n }] }; },
   Sblocca(m, [d]) { const n = d.countPages(); return { file: [{ by: salva(d, "garbage=2,compress,decrypt=yes"), pagine: n }] }; },
   Ripara(m, [d]) { return { file: [d], info: d.wasRepaired() ? "Il file era danneggiato: ho ricostruito quello che si poteva" : "Non ho trovato danni: ho comunque riscritto il file da zero" }; },
-  "Estrai testo"(m, [d]) { const t = testoDi(d); if (!t.join("").trim()) throw new Error("In questo PDF non c'è testo: è una scansione. La lettura del testo arriva con una prossima versione"); return { testo: t.map((x, i) => (t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") }; },
+  "Estrai testo"(m, [d]) { const t = testoDi(d); if (!t.join("").trim()) throw new Error("In questo PDF non c'è testo: usa prima Riconosci testo"); return { testo: t.map((x, i) => (t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") }; },
   Proprietà(m, [d], { titolo, autore, pulisci }) { if (pulisci) { const t = d.getTrailer(); t.delete("Info"); t.get("Root").delete("Metadata"); } d.setMetaData("info:Title", titolo || ""); d.setMetaData("info:Author", autore || ""); return { file: [d] }; },
 };
 export function esegui(mupdf, nome, docs, opz) {

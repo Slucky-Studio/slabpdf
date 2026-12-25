@@ -174,7 +174,7 @@ async function salva(nome) {
   try {
     await coda;
     for (const [i, p] of pagine.entries()) { $("#avz").textContent = `Pagina ${i + 1} di ${pagine.length}`; const c = await componi(p); l.push(await new Promise((k, no) => c.toBlob((z) => (z ? k(z) : no(new Error("memoria finita"))), "image/jpeg", p.filtro === "orig" || p.filtro === "colore" ? 0.84 : 0.8))); c.width = c.height = 0; $("#avi").style.width = ((i + 1) / pagine.length) * 100 + "%"; }
-    const blob = await chiedi("pdf", "pdfDaFoto", [l, true]); await archivia(nome, blob); pagine = []; ora = 0; await bozza(); conta(); spegni("img"); spegni("dritto"); chiudi();
+    const blob = await chiedi("pdf", "pdfDaFoto", [l, true]); await archivia(nome, blob, pagine.map((p) => ({ blob: p.blob, giro: p.giro || 0 }))); pagine = []; ora = 0; await bozza(); conta(); spegni("img"); spegni("dritto"); chiudi();
   } catch (e) { chiudi(); nota("Non salvato: " + e.message + ". Le pagine sono ancora qui."); }
 }
 export async function avviaScanner(f) {

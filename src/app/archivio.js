@@ -14,7 +14,9 @@ export const leggiFile = async (id) => { const b = await fai(["file"], "readonly
 /** Dati e file entrano nella stessa transazione: o tutti e due, o niente. */
 export const salvaDoc = (d, blob) => fai(["documenti", "file"], "readwrite", (t) => { t.objectStore("file").put(blob, d.id); t.objectStore("documenti").put(d); });
 export const cambiaDoc = (d) => fai(["documenti"], "readwrite", (t) => { t.objectStore("documenti").put(d); });
-export const eliminaDoc = (id) => fai(["documenti", "file"], "readwrite", (t) => { t.objectStore("documenti").delete(id); t.objectStore("file").delete(id); });
+export const eliminaDoc = (id) => fai(["documenti", "file", "vari"], "readwrite", (t) => { t.objectStore("documenti").delete(id); t.objectStore("file").delete(id); for (const k of "opf") t.objectStore("vari").delete(`${k}:${id}`); });
+/** Testi letti: in "vari", uno per documento ("o:" testo, "p:" lettura a metà, "f:" foto senza filtro da leggere). */
+export async function testiSalvati() { const q = IDBKeyRange.bound("o:", "o:\uffff"), k = await fai(["vari"], "readonly", (t) => t.objectStore("vari").getAllKeys(q)), v = await fai(["vari"], "readonly", (t) => t.objectStore("vari").getAll(q)); return k.map((x, i) => [x.slice(2), v[i]]); }
 export const cartelle = async () => (await fai(["cartelle"], "readonly", (t) => t.objectStore("cartelle").getAll())).sort((a, b) => a.quando - b.quando);
 export const salvaCartella = (c) => fai(["cartelle"], "readwrite", (t) => { t.objectStore("cartelle").put(c); });
 export const eliminaCartella = (n) => fai(["cartelle"], "readwrite", (t) => { t.objectStore("cartelle").delete(n); });

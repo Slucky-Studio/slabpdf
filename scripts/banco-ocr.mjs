@@ -1,0 +1,25 @@
+// Banco di prova OCR: passa le foto inventate nella stessa catena dell'app (bordi, raddrizzamento, filtro) e misura gli errori.
+// Uso: npm run build, npm run serve, python3 scripts/banco-campioni.py, node scripts/banco-ocr.mjs <chromium> [variante,...]
+import * as pw from "playwright"; import fs from "node:fs/promises"; import { errori } from "../src/lib/confronto.js"; import { ordina, testoRighe, daParole, daTess, fondi } from "../src/lib/lettura.js";
+const [exe, quali] = process.argv.slice(2), url = "http://localhost:8123/slabpdf/", dir = process.env.CAMPIONI || ".cache/banco/", filtro = process.env.FILTRO || "stampa", mostra = process.env.MOSTRA;
+const V = { tiny: ["tiny"], small: ["small"], ...(process.env.VARIANTI ? JSON.parse(process.env.VARIANTI) : {}) }, scelte = quali ? quali.split(",") : ["tiny", "small", "tesseract", "fusa"];
+const nomi = (await fs.readdir(dir)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+const b = await pw.chromium.launch({ ...(exe && { executablePath: exe }) }), p = await (await b.newContext({ serviceWorkers: "block" })).newPage(); await p.goto(url + "prove/");
+await p.route("**/banco/*", async (r) => r.fulfill({ body: await fs.readFile(dir + r.request().url().split("/").pop()), contentType: "image/jpeg" }));
+await p.evaluate(() => { const base = new URL("../", location.href).href; self.lavora = (f, o) => { const w = new Worker(base + f, o); let n = 0; const at = new Map(), pr = new Promise((k) => (at.p = k)); w.onmessage = ({ data }) => { if (data.pronto) return at.p(); const a = at.get(data.id); data.errore ? a[1](new Error(data.errore)) : a[0](data.r); }; return { w, async c(op, ...args) { await pr; return new Promise((k, no) => { at.set(++n, [k, no]); w.postMessage({ id: n, op, args }); }); } }; }; });
+await p.evaluate(async ([l, fi]) => { const i = self.lavora("workers/immagini.js", {}); await i.c("carica"); self.pag = {}; for (const n of l) { const r = await i.c("prendi", await createImageBitmap(await (await fetch("/banco/" + n + ".jpg")).blob())), f = await i.c("applica", await createImageBitmap(r.blob), fi, 50); const c = new OffscreenCanvas(f.b.width, f.b.height); c.getContext("2d").drawImage(f.b, 0, 0); self.pag[n] = await c.convertToBlob({ type: "image/jpeg", quality: 0.8 }); if (!r.trovato) console.log("bordi non trovati", n); } i.w.terminate(); }, [nomi, filtro]);
+const scarica = (n) => p.evaluate(async (n) => { const u = new Uint8Array(await self.pag[n].arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }, n).then((s) => Buffer.from(s, "base64"));
+const misure = (n) => p.evaluate(async (n) => { const b = await createImageBitmap(self.pag[n]); return { w: b.width, h: b.height }; }, n), fatte = {};
+async function tesseract() { const { createWorker } = await import("tesseract.js"), w = await createWorker("ita", 1, { langPath: "node_modules/@tesseract.js-data/ita/4.0.0_best_int", cacheMethod: "none" }), o = {}; await w.setParameters({ tessedit_pageseg_mode: "3" }); for (const n of nomi) { const by = await scarica(n), t = performance.now(); const { data } = await w.recognize(by, {}, { blocks: true }), d = await misure(n); o[n] = { z: daTess(data, d.w, d.h), forma: d.h / d.w, ms: performance.now() - t }; } await w.terminate(); return o; }
+if (process.env.PAGINE) for (const n of nomi) await fs.writeFile(process.env.PAGINE + "/" + n + ".jpg", await scarica(n));
+const parole = (s) => s.normalize("NFC").toLowerCase().replace(/[’‘`]/g, "'").split(/\s+/).filter(Boolean);
+for (const v of scelte) {
+  const r = (fatte[v] = v === "tesseract" ? await tesseract() : v.startsWith("fusa") ? Object.fromEntries(nomi.map((n) => { const a = fatte[v.slice(5) || "tiny"][n], t = fatte.tesseract[n]; return [n, { z: fondi(a.z, t.z, t.forma), ms: a.ms + t.ms, fusa: 1 }]; })) : await p.evaluate(async ([a, nomi]) => {
+    const o = {}, w = self.lavora("workers/paddle.js", { type: "module" }); await w.c("carica", a[0], 1, a[1] || {}); for (const n of nomi) { const t = performance.now(), x = await w.c("pagina", await createImageBitmap(self.pag[n])); o[n] = { z: x.pezzi, ms: performance.now() - t }; } w.w.terminate(); return o;
+  }, [V[v] || [v], nomi]));
+  for (const n of nomi) { const x = r[n]; x.t = testoRighe(ordina(v === "tesseract" ? daParole(x.z, x.forma) : x.z)); }
+  let D = 0, L = 0, P = 0, N = 0, T = 0; const riga = [];
+  for (const n of nomi) { const att = JSON.parse(await fs.readFile(dir + n + ".json")).join("\n"), e = errori(att, r[n].t), a = parole(att), l = parole(r[n].t); let ok = 0; for (const x of a) { const i = l.indexOf(x); if (i >= 0) { ok++; l.splice(i, 1); } } D += e.distanza; L += att.length; P += ok; N += a.length; T += r[n].ms; riga.push(`${n} ${(e.cer * 100).toFixed(1)}% (${((100 * ok) / a.length).toFixed(0)}%)`); if (mostra?.split(",").includes(n)) console.log(`--- ${v} ${n}\n${r[n].t}`); }
+  console.log(`${v.padEnd(12)} errori ${((100 * D) / L).toFixed(2)}%  parole esatte ${((100 * P) / N).toFixed(1)}%  ${(T / nomi.length / 1000).toFixed(1)} s/pag | ${riga.join(", ")}`);
+}
+await b.close();

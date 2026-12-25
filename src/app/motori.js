@@ -1,6 +1,6 @@
 import { Operaio } from "../lib/rpc.js";
 const u = (p) => new URL(p, document.baseURI).href, vivi = {};
-const TIPI = { pdf: ["workers/pdf.js", { type: "module" }], img: ["workers/immagini.js", {}], dritto: ["workers/paddle.js", { type: "module" }, "caricaRaddrizza", [1]] };
+const TIPI = { pdf: ["workers/pdf.js", { type: "module" }], img: ["workers/immagini.js", {}], ocr: ["workers/paddle.js", { type: "module" }, "carica", ["tiny", self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1]], dritto: ["workers/paddle.js", { type: "module" }, "caricaRaddrizza", [1]] };
 /** Chiede un lavoro a un motore. Se il motore cade, al prossimo uso riparte da zero. */
 export async function chiedi(tipo, op, args = [], trasf = []) {
   let m = vivi[tipo];

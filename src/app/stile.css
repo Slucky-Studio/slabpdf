@@ -241,3 +241,10 @@ html,body{position:fixed;inset:0;width:100%;height:auto}
 #gint{margin-top:14px}#gint button[aria-pressed=true]{outline:3px solid #1173dc;outline-offset:2px}#gint button[data-n]::after{content:attr(data-n);position:absolute;top:4px;right:4px;left:auto;bottom:auto;inset:4px 4px auto auto;width:20px;height:20px;border-radius:50%;background:#1173dc;color:#fff;font-size:12px;line-height:20px;text-align:center;opacity:1;border:0;transform:none}
 .tratto.att{box-shadow:0 0 0 2px #1173dc;border-radius:14px;padding:6px}
 #posa .banco.con{height:calc(100dvh - 322px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+
+/* lettura del testo e ricerca */
+.levetta{width:52px;height:32px;border-radius:16px;box-shadow:inset 1.5px 1.5px 3px rgba(var(--omb),.5),inset -1px -1px 1px var(--hi);position:relative;flex:none;transition:.2s}.levetta::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:2px 3px 4px rgba(var(--omb),.6);transition:.2s}[aria-checked=true]>.levetta{background:var(--ver)}[aria-checked=true]>.levetta::after{transform:translateX(20px)}:root[data-modo=scuro] [aria-checked=false]>.levetta{background:rgba(0,0,0,.25)}
+.tro{position:absolute;z-index:2;margin:-1px;padding:1px;border-radius:3px;background:rgba(255,205,30,.42);pointer-events:none}.tro.qui{background:rgba(255,140,0,.5);box-shadow:0 0 0 2px #e07800}
+#trova{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:4px;padding:5px 6px 5px 18px;border-radius:26px;margin-top:8px}#trova[hidden]{display:none}#trova b{flex:1;font-size:15px}#trova button{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}#trova svg{width:20px;height:20px}
+.doc .est{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.35;margin:1px 0 2px;color:inherit}.est mark{background:rgba(255,205,30,.5);color:inherit;border-radius:3px;font-weight:650}
+#ft .letto{max-height:38vh}

@@ -1,6 +1,6 @@
 import { $, $$, ui, u, ic, esc, mem, nota, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
-import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js";
+import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf, mostraTesto } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js"; import * as OCR from "./ocr.js"; import { piatto } from "../lib/lettura.js";
 /* ---- documenti ---- */
 const A = { docs: [], cart: [] }, cop = new Map();
 const copertina = (d) => { if (!d.copertina) return ""; if (!cop.has(d.id)) cop.set(d.id, URL.createObjectURL(d.copertina)); return cop.get(d.id); };
@@ -13,10 +13,10 @@ function elenchi() {
   $("#cartelle").innerHTML = A.cart.map(({ nome, c }) => { const k = A.docs.filter((d) => d.c === nome).length; return mobile("c:" + esc(nome), `<button class="voce" data-qui="${esc(nome)}" data-cart="${esc(nome)}">${ic(c, "cart")}<div><b>${esc(nome)}</b><small>${k === 1 ? "1 documento" : k + " documenti"}</small></div>${u("va").replace("<svg", '<svg style="width:18px;color:var(--faint)"')}</button>`); }).join("") || '<p class="vuoto">Nessuna cartella. Tocca + per crearne una.</p>';
 }
 const libero = (n) => { let x = n, i = 2; while (A.docs.some((d) => d.n.toLowerCase() === x.toLowerCase())) x = `${n} ${i++}`; return x; };
-A.aggiungiPdf = async (n, blob, { pw, c = "" } = {}) => {
+A.aggiungiPdf = async (n, blob, { pw, c = "", fonti } = {}) => {
   const id = crypto.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2); let r = {}; try { r = await chiedi("pdf", "info", [blob, pw]); } catch (e) { if (!/^PASSWORD/.test(e.message)) throw e; }
   const d = { id, n: libero(n), p: pw ? 0 : r.pagine || 0, data: Date.now(), c, size: blob.size, copertina: pw ? null : r.copertina || null }; // i protetti non lasciano in giro la copertina
-  await AR.salvaDoc(d, blob); if (pw) sett.set(id, pw); A.docs.unshift(d); elenchi(); return d;
+  await AR.salvaDoc(d, blob); if (fonti) await AR.salvaVario("f:" + id, fonti).catch(() => {}); if (pw) sett.set(id, pw); A.docs.unshift(d); elenchi(); OCR.controlla(); return d;
 };
 let inCartella = ""; // si riempie solo quando l'importazione parte da una cartella
 async function importaPdf(file) { let ult, n = 0; const c = inCartella; inCartella = ""; nota("Importo"); for (const f of file) try { ult = await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }), { c }); n++; } catch (e) { nota(`${f.name}: ${e.message}`); await new Promise((r) => setTimeout(r, 1500)); } if (c && n) apriCartella(c); else if (n === 1) apriDoc(ult); else if (n) { ui.vai("sal"); nota(n + " documenti importati"); } }
@@ -29,22 +29,43 @@ let suFoto; A.scegliFoto = (f) => { suFoto = f; $("#ffoto").click(); };
 const scelta = (id, f) => ($(id).onchange = (e) => { const l = [...e.target.files]; e.target.value = ""; if (l.length) f(l); });
 scelta("#fpdf", importaPdf); scelta("#fpdf2", async (file) => { const n = []; for (const f of file) try { n.push(await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }))); } catch (e) { nota(`${f.name}: ${e.message}`); } suPdf?.(n); }); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina);
 /* ---- lettore ---- */
-let doc, file, giroL = 0, zoom = 1, oss;
-async function apriDoc(d) { doc = d; file = null; ui.vai("ed"); mostraDoc(); }
+let doc, file, giroL = 0, zoom = 1, oss, pagine = 0, cerco = null; // cerco: { q, da, l: [{ i, r }], k }
+async function apriDoc(d, q, da = 0) { doc = d; file = null; cerco = q ? { q, da, l: [], k: 0 } : null; ui.vai("ed"); mostraDoc(); }
 const titolo = () => { $("#edt").innerHTML = esc(doc.n) + u("matita"); };
 $("#edt").onclick = () => rinominaDoc(doc);
+A.leggiTesto = (d, modo, avanza) => { let v = 1; const giro = () => { if (!v) return; const l = OCR.inCorso(d); if (l) avanza(l); setTimeout(giro, 300); }; giro(); return OCR.leggi(d, modo).finally(() => (v = 0)); };
+A.testoIntero = (r) => (r && r.t.join("").trim() ? r.t.map((x, i) => (r.t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") : "");
+A.riscritto = (d, blob) => { if (d === doc && file) file = new File([blob], nomeFile(d.n) + ".pdf", { type: "application/pdf" }); };
+/** Riga sotto il titolo: pagine, peso e a che punto è la lettura del testo. */
+function stato() {
+  if (doc && pagine && ui.qui === "ed") { const l = OCR.inCorso(doc), r = OCR.testoDoc(doc); $("#eds").textContent = `${pag(pagine)}, ${peso(doc.size)}` + (l ? (l.i || l.n > 1 ? `. Leggo il testo: ${l.i + 1} di ${l.n}` : ". Leggo il testo") : !r || r.m === "pdf" ? "" : r.m === "errore" ? ". Testo non letto" : r.t.join("").trim() ? ". Testo riconosciuto" : ". Nessun testo trovato"); }
+  const n = OCR.attesi(); $("#leggis").textContent = !OCR.attiva() ? "Solo quando lo chiedi tu" : n ? (n === 1 ? "1 documento da leggere" : n + " documenti da leggere") : "Tutto letto"; $("#autoleggi").setAttribute("aria-checked", OCR.attiva());
+}
+$("#autoleggi").onclick = () => { mem.set("leggi", !OCR.attiva()); OCR.attiva() ? OCR.controlla() : OCR.ferma(); stato(); };
+/** Cerca dentro il documento aperto e porta al primo punto trovato. */
+async function trovaNelDoc(io) {
+  const c = cerco; if (!c) return; const r = OCR.testoDoc(doc); $("#trova").hidden = false; $("#trovat").textContent = "Cerco";
+  const ordine = Array.from({ length: pagine }, (_, i) => (i + c.da) % pagine); // dalla pagina richiesta in poi
+  for (const i of ordine) { if (r?.t.length && !r.t[i]?.trim()) continue; const l = await chiedi("pdf", "trova", [i, c.q]).catch(() => []); if (io !== giroL || cerco !== c) return; for (const x of l) c.l.push({ i, r: x }); const el = $(`#fogli .pg[data-i="${i}"]`); if (el && l.length) segnaTrovati(el); if (l.length && c.l.length === l.length) vaiA(0); }
+  c.l.sort((a, b) => a.i - b.i); c.k = Math.max(0, c.l.findIndex((x) => x.i >= c.da)); if (c.l.length) vaiA(c.k); else $("#trovat").textContent = r?.solo ? "Pagina " + (c.da + 1) : "Non trovato";
+}
+function segnaTrovati(el) { el.querySelectorAll(".tro").forEach((x) => x.remove()); if (!cerco) return; cerco.l.forEach((x, k) => { if (x.i === +el.dataset.i) for (const q of x.r) { const s = document.createElement("i"); s.className = "tro" + (k === cerco.k ? " qui" : ""); s.style.cssText = `left:${q.x * 100}%;top:${q.y * 100}%;width:${q.w * 100}%;height:${q.h * 100}%`; el.append(s); } }); }
+function vaiA(k) { const l = cerco.l; cerco.k = (k + l.length) % l.length; const x = l[cerco.k]; $("#trovat").textContent = `${cerco.k + 1} di ${l.length}`; $$("#fogli .pg").forEach((p) => p.querySelector(".tro") && segnaTrovati(p)); const el = $(`#fogli .pg[data-i="${x.i}"]`); segnaTrovati(el); const r = el.getBoundingClientRect(); $("#ed").scrollTop += r.top + x.r[0].y * r.height - innerHeight * 0.4; }
+$("#trovasu").onclick = () => cerco?.l.length && vaiA(cerco.k - 1); $("#trovagiu").onclick = () => cerco?.l.length && vaiA(cerco.k + 1);
+$("#trovax").onclick = () => { cerco = null; $("#trova").hidden = true; $$("#fogli .tro").forEach((x) => x.remove()); };
 async function mostraDoc() {
+  $("#trova").hidden = true; pagine = 0;
   const io = ++giroL; zoom = 1; $("#ed").classList.remove("zoomato"); oss?.disconnect(); titolo(); $("#eds").innerHTML = '<span class="attesa"></span>Apro il documento'; $("#fogli").innerHTML = "";
   try {
     const blob = await AR.leggiFile(doc.id); if (io !== giroL) return; file = new File([blob], nomeFile(doc.n) + ".pdf", { type: "application/pdf" });
     const m = await conPw(doc, (pw) => chiedi("pdf", "leggi", [blob, pw])); if (io !== giroL) return; if (!m) { $("#eds").textContent = "Serve la password per leggerlo"; $("#fogli").innerHTML = '<button class="lastra grande" id="riprova">Scrivi la password</button>'; $("#riprova").onclick = mostraDoc; return; }
-    $("#eds").textContent = `${pag(m.length)}, ${peso(doc.size)}`; $("#fogli").innerHTML = m.map(([w, h], i) => `<div class="pg" data-i="${i}" style="aspect-ratio:${w}/${h}"></div>`).join("");
-    oss = new IntersectionObserver((v) => v.forEach((z) => (z.isIntersecting ? dipingi(z.target, io) : (z.target.dataset.l = "", z.target.replaceChildren()))), { root: $("#ed"), rootMargin: "120% 0px" }); $$("#fogli .pg").forEach((p) => oss.observe(p));
+    pagine = m.length; stato(); $("#fogli").innerHTML = m.map(([w, h], i) => `<div class="pg" data-i="${i}" style="aspect-ratio:${w}/${h}"></div>`).join("");
+    oss = new IntersectionObserver((v) => v.forEach((z) => (z.isIntersecting ? dipingi(z.target, io) : (z.target.dataset.l = "", z.target.replaceChildren()))), { root: $("#ed"), rootMargin: "120% 0px" }); $$("#fogli .pg").forEach((p) => oss.observe(p)); if (cerco) { cerco.l = []; trovaNelDoc(io); }
   } catch (e) { if (io === giroL) { $("#eds").textContent = "Non si apre: " + e.message; } }
 }
 async function dipingi(el, io) {
   const l = Math.min(3000, Math.round(el.clientWidth * Math.min(3, devicePixelRatio))); if (el.dataset.l === String(l)) return; el.dataset.l = l;
-  try { const { b } = await chiedi("pdf", "pagina", [+el.dataset.i, l]); if (io !== giroL || el.dataset.l !== String(l)) return b.close(); const c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); b.close(); el.replaceChildren(c); } catch { el.dataset.l = ""; }
+  try { const { b } = await chiedi("pdf", "pagina", [+el.dataset.i, l]); if (io !== giroL || el.dataset.l !== String(l)) return b.close(); const c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); b.close(); el.replaceChildren(c); if (cerco) segnaTrovati(el); } catch { el.dataset.l = ""; }
 }
 let tocco = 0, tx, ty;
 $("#fogli").addEventListener("pointerup", (e) => { const p = e.target.closest(".pg"); if (!p) return; const t = performance.now(); if (t - tocco < 320 && Math.hypot(e.clientX - tx, e.clientY - ty) < 30) { tocco = 0; const r = p.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height; zoom = zoom === 1 ? 2.4 : 1; $("#ed").classList.toggle("zoomato", zoom > 1); $$("#fogli .pg").forEach((x) => (x.style.width = zoom * 100 + "%")); const q = p.getBoundingClientRect(); $("#ed").scrollTop += q.top + fy * q.height - e.clientY; $("#fogli").scrollLeft = zoom > 1 ? fx * q.width - $("#fogli").clientWidth / 2 : 0; $$("#fogli .pg").forEach((x) => { if (x.firstChild) dipingi(x, giroL); }); } else { tocco = t; tx = e.clientX; ty = e.clientY; } });
@@ -56,23 +77,41 @@ const F = {
   ...azioniScanner,
   importa: () => apri("Importa", `<div class="lastra lista voci">${voce("r", "pdf", "PDF", "Dall'app File, anche più di uno", 'id="i1"')}${voce("b", "foto", "Foto", "Trovo il foglio e lo raddrizzo", 'id="i2"')}${voce("a", "scan", "Scansione di Apple", "Per i fogli difficili", 'id="i3"')}</div>`, () => { $("#i1").onclick = () => { inCartella = ""; chiudi(); $("#fpdf").click(); }; $("#i2").onclick = () => { chiudi(); A.scegliFoto(importaFoto); }; $("#i3").onclick = () => apri("Scansione di Apple", `<p class="nota2">1. Apri l'app File e tocca i tre puntini in alto.<br>2. Tocca "Scansiona documenti" e salva.<br>3. Torna qui e scegli il PDF.</p><button class="pieno grande" id="i4">Scegli il PDF</button>`, () => ($("#i4").onclick = () => { inCartella = ""; chiudi(); $("#fpdf").click(); })); }),
   scegli() { const dis = () => { $("#cont").textContent = `${otto.length} di 8 scelti`; $$("#fb [data-s]").forEach((b) => b.setAttribute("aria-pressed", otto.includes(b.dataset.s))); }; apri("Scegli 8 strumenti", `<p class="nota2" id="cont"></p>` + CAT.map(([n, c, v]) => `<div class="gruppo">${n}</div><div class="lastra lista voci">${v.map((x) => `<button class="voce" data-s="${x[0]}">${ic(c, x[1])}<div><b>${x[0]}</b></div><span class="tic">${u("ok")}</span></button>`).join("")}</div>`).join(""), (f) => { dis(); f.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { const n = b.dataset.s; if (otto.includes(n)) otto = otto.filter((x) => x !== n); else if (otto.length >= 8) return nota("Sono già 8: togline uno prima"); else otto.push(n); mem.set("otto", otto); disOtto(); dis(); })); }); },
-  cerca() { apri("Cerca", `<input class="scrivi" id="cq" type="search" placeholder="Documenti e strumenti" aria-label="Cerca documenti e strumenti"><div id="cr" style="margin-top:16px"></div>`, () => { const f = () => { const q = $("#cq").value.trim().toLowerCase(), d = A.docs.filter((x) => x.n.toLowerCase().includes(q)).slice(0, q ? 30 : 3), t = q ? Object.values(T).filter((x) => x.n.toLowerCase().includes(q)) : []; $("#cr").innerHTML = (d.length ? `<div class="lastra el">${d.map((x) => A.rigaDoc(x)).join("")}</div>` : "") + (t.length ? `<div class="lastra lista voci">${t.map((x) => voce(x.c, x.i, x.n, x.cn, `data-t="${x.n}"`)).join("")}</div>` : "") || `<p class="vuoto">${q ? "Nessun risultato." : "Scrivi cosa cerchi."}</p>`; }; f(); $("#cq").oninput = f; $("#cq").focus(); }); },
+  cerca() { apri("Cerca", `<input class="scrivi" id="cq" type="search" placeholder="Nomi, testo, strumenti" aria-label="Cerca in documenti e strumenti"><div id="cr" style="margin-top:16px"></div>`, () => {
+    const f = () => {
+      const v = $("#cq").value.trim(), q = v.toLowerCase(), k = piatto(v).s, d = A.docs.filter((x) => piatto(x.n).s.includes(k)).slice(0, q ? 30 : 3), t = q ? Object.values(T).filter((x) => x.n.toLowerCase().includes(q)) : [], dentro = OCR.cercaTesti(v), n = OCR.attesi();
+      const riga = ({ d: x, pag: p, prima, trovato, dopo }) => A.rigaDoc(x).replace("<button ", `<button data-q="${esc(v)}" data-pg="${p[0]}" `).replace(/<span>.*?<\/span>/, `<span class="est">${esc(prima)}<mark>${esc(trovato)}</mark>${esc(dopo)}</span><span>${p.length === 1 ? "Pagina " + (p[0] + 1) : `In ${p.length} pagine, dalla ${p[0] + 1}`}</span>`);
+      $("#cr").innerHTML = (d.length ? `<div class="lastra el">${d.map((x) => A.rigaDoc(x)).join("")}</div>` : "") + (dentro.length ? `<div class="gruppo">Nel testo</div><div class="lastra el" id="neltesto">${dentro.slice(0, 50).map(riga).join("")}</div>${dentro.length > 50 ? `<p class="nota2">Altri ${dentro.length - 50} documenti: scrivi qualcosa di più preciso.</p>` : ""}` : "") + (t.length ? `<div class="gruppo">Strumenti</div><div class="lastra lista voci">${t.map((x) => voce(x.c, x.i, x.n, x.cn, `data-t="${x.n}"`)).join("")}</div>` : "") + (q && !d.length && !dentro.length && !t.length ? '<p class="vuoto">Nessun risultato.</p>' : q || d.length ? "" : '<p class="vuoto">Scrivi cosa cerchi.</p>') + (q && n ? `<p class="nota2">${n === 1 ? "1 documento è ancora da leggere" : n + " documenti sono ancora da leggere"}: potrebbe mancare qualcosa.</p>` : "");
+    };
+    f(); let at; $("#cq").oninput = () => { clearTimeout(at); at = setTimeout(f, 120); }; $("#cq").focus(); }); },
   cartella: () => nuovaCartella(),
   usa: () => apri("Strumenti", CAT.map(([n, , v]) => { const l = v.map((x) => x[0]).filter((x) => T[x].o.includes("doc")); return `<div class="gruppo">${n}</div><div class="lastra otto">${griglia(l).replace(/data-t=/g, "data-td=")}</div>`; }).join("")),
-  azioni: () => apri("Documento", `<div class="lastra lista voci">${voce("i", "matita", "Rinomina", "", 'id="z1"')}${voce("a", "cart", "Sposta in una cartella", doc.c ? "Ora in " + esc(doc.c) : "", 'id="z2"')}${voce("r", "cestino", "Elimina", "", 'id="z3"')}</div>`, () => {
+  azioni: () => apri("Documento", `<div class="lastra lista voci">${voce("b", "cerca", "Cerca nel documento", "", 'id="z4"')}${voce("a", "leggi", "Testo", "Copia, esporta o rileggi", 'id="z5"')}${voce("i", "matita", "Rinomina", "", 'id="z1"')}${voce("a", "cart", "Sposta in una cartella", doc.c ? "Ora in " + esc(doc.c) : "", 'id="z2"')}${voce("r", "cestino", "Elimina", "", 'id="z3"')}</div>`, () => {
+    $("#z4").onclick = () => chiedi1("Cerca nel documento", cerco?.q || "", "Cerca", (q) => { cerco = { q, da: 0, l: [], k: 0 }; $$("#fogli .tro").forEach((x) => x.remove()); if (pagine) trovaNelDoc(giroL); });
+    $("#z5").onclick = () => foglioTesto(doc);
     $("#z1").onclick = () => rinominaDoc(doc);
     $("#z2").onclick = () => apri("Sposta in", `<div class="lastra lista voci">${A.cart.map((c) => voce(c.c, "cart", esc(c.nome), "", `data-m2="${esc(c.nome)}"`)).join("")}${voce("t", "x", "Nessuna cartella", "", 'data-m2=""')}</div><button class="lastra grande" data-f="cartella">Nuova cartella</button>`, (g) => g.querySelectorAll("[data-m2]").forEach((z) => (z.onclick = () => { chiudi(); mettiIn(doc, z.dataset.m2); })));
     $("#z3").onclick = () => { chiudi(); ui.indietro(); if (ui.qui === "ed") ui.vai("home"); eliminaDoc(doc); };
   }),
 };
+/** Il testo di un documento, con copia, esportazione e rilettura precisa. */
+function foglioTesto(d) {
+  if (!d.p) return nota("Il documento è protetto: togli prima la password con Sblocca");
+  apri("Testo", '<div id="ft"></div><button class="lastra grande" id="rileggi"></button>', () => {
+    const dis = () => { if (!$("#ft")) return; const r = OCR.testoDoc(d), l = OCR.inCorso(d), t = A.testoIntero(r), b = $("#rileggi"); b.textContent = !r || r.m === "errore" || !t ? "Leggi il testo adesso" : "Rileggi con più precisione"; b.hidden = !!l || r?.m === "pdf" || (r?.m === "preciso" && !!t);
+      if (l) { $("#ft").innerHTML = `<div class="lastra campo"><b style="margin:0" id="ftl"><span class="attesa"></span>Leggo la pagina ${l.i + 1} di ${l.n}</b></div>`; return setTimeout(dis, 400); }
+      if (t) mostraTesto($("#ft"), d, t, r.m === "preciso" ? "Lettura precisa" : r.solo ? "Il PDF è firmato o ha limiti di modifica: il testo resta solo nell'app" : ""); else $("#ft").innerHTML = `<p class="nota2">${r?.m === "errore" ? "La lettura non è riuscita: " + esc(r.e || "errore") + "." : r ? "In queste pagine non ho trovato testo." : "Il testo non è ancora stato letto."}</p>`; };
+    $("#rileggi").onclick = () => { const r = OCR.testoDoc(d); OCR.leggi(d, r && r.m !== "errore" ? "preciso" : "leggero").catch((e) => nota("Lettura non riuscita: " + e.message)); dis(); }; dis();
+  });
+}
 /* ---- azioni su documenti e cartelle, uguali da ogni punto dell'app ---- */
 let cartAperta = ""; // cartella aperta nel foglio in basso, per tornarci dopo un'azione
 const nelFoglio = () => ($("#fb").classList.contains("on") && $("#fb [data-cartella]") ? cartAperta : null);
 function rinominaDoc(d) { const c = nelFoglio(); chiedi1("Rinomina", d.n, "Rinomina", async (n) => { d.n = n; await AR.cambiaDoc(d); elenchi(); if (d === doc) { titolo(); if (file) file = new File([file], nomeFile(n) + ".pdf", { type: file.type }); } if (c !== null) apriCartella(c); }); $("#nm").select(); }
 async function mettiIn(d, c) { const prima = d.c; d.c = c; await AR.cambiaDoc(d); elenchi(); nota(c ? "Spostato in " + c : "Tolto dalla cartella", async () => { d.c = prima; await AR.cambiaDoc(d); elenchi(); }); }
 async function eliminaDoc(d) {
-  const c = nelFoglio(), i = A.docs.indexOf(d); try { const blob = await AR.leggiFile(d.id).catch(() => null); await AR.eliminaDoc(d.id); A.docs.splice(i, 1); elenchi(); if (c !== null) apriCartella(c);
-    nota(`"${d.n.length > 24 ? d.n.slice(0, 23) + "…" : d.n}" eliminato`, blob && (async () => { await AR.salvaDoc(d, blob); A.docs.push(d); A.docs.sort((a, b) => b.data - a.data); elenchi(); if (c !== null && nelFoglio() === c) apriCartella(c); })); } catch (e) { nota("Non eliminato: " + e.message); }
+  const c = nelFoglio(), i = A.docs.indexOf(d); try { const blob = await AR.leggiFile(d.id).catch(() => null); await AR.eliminaDoc(d.id); A.docs.splice(i, 1); OCR.dimentica(d.id); elenchi(); if (c !== null) apriCartella(c);
+    nota(`"${d.n.length > 24 ? d.n.slice(0, 23) + "…" : d.n}" eliminato`, blob && (async () => { await AR.salvaDoc(d, blob); A.docs.push(d); A.docs.sort((a, b) => b.data - a.data); elenchi(); OCR.controlla(); if (c !== null && nelFoglio() === c) apriCartella(c); })); } catch (e) { nota("Non eliminato: " + e.message); }
 }
 const esiste = (n, tranne) => A.cart.some((c) => c.nome !== tranne && c.nome.toLowerCase() === n.toLowerCase());
 function nuovaCartella(d) { chiedi1("Nuova cartella", "", "Crea", async (n) => { if (n === "+" || esiste(n)) return nota(n === "+" ? "Scegli un altro nome" : "Questa cartella esiste già"); const c = { nome: n, c: "abvitr"[A.cart.length % 6], quando: Date.now() }; await AR.salvaCartella(c); A.cart.push(c); elenchi(); d ? mettiIn(d, n) : nota("Cartella creata"); }); }
@@ -97,20 +136,20 @@ const luce = (k) => { $("#app").dataset.luce = k; $$("button[data-luce]").forEac
 $$("button[data-luce]").forEach((b) => (b.onclick = () => luce(b.dataset.luce))); luce(mem.get("luce", "alba"));
 const modo = (k) => { $$("button[data-modo]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.modo === k)); mem.set("modo", k); self.__tema(); };
 $$("button[data-modo]").forEach((b) => (b.onclick = () => modo(b.dataset.modo))); modo(mem.get("modo", "chiaro"));
-const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2", "modelli/UVDoc_grid.onnx", "ort/ort-wasm-simd-threaded.wasm", "ort/ort-wasm-simd-threaded.mjs"].map((f) => new URL("vendor/" + f, document.baseURI).href);
+const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2", "modelli/UVDoc_grid.onnx", "modelli/PP-OCRv6_tiny_det.ort", "modelli/PP-OCRv6_tiny_rec.ort", "modelli/ppocrv6_tiny_dict.txt", "tess/worker.min.js", "tess/tesseract-core-simd-lstm.wasm.js", "tess/ita.traineddata.gz", "ort/ort-wasm-simd-threaded.wasm", "ort/ort-wasm-simd-threaded.mjs"].map((f) => new URL("vendor/" + f, document.baseURI).href);
 async function rete(scarica) {
   try { if (!navigator.serviceWorker?.controller) { $("#retes").textContent = "Chiudi e riapri l'app una volta"; $("#retee").textContent = ""; return; } const c = await caches.open("slab-motori-1"); let man = 0; for (const m of MOTORI) if (!(await c.match(m))) { if (scarica) { $("#retee").textContent = "Scarico"; await (await fetch(m)).arrayBuffer(); if (!(await c.match(m))) man++; } else man++; }
     $("#retee").textContent = man ? "Scarica" : "Pronto"; $("#retee").className = man ? "" : "ok"; $("#retes").textContent = man ? "Mancano alcuni componenti" : "Tutto già sul telefono"; } catch { $("#retee").textContent = "Riprova"; $("#retes").textContent = "Serve la rete per completare"; }
 }
 $("#rete").onclick = () => rete(true);
-ui.entra.imp = async () => { rete(); $("#copias").textContent = mem.get("copia") ? "Ultima: " + quando(mem.get("copia")) : "Mai fatta"; const q = await navigator.storage?.estimate?.().catch(() => 0), n = A.docs.reduce((a, d) => a + d.size, 0), k = q ? Math.min(1, q.usage / q.quota) : 0; $("#usato").textContent = q ? `${peso(q.usage)} su ${peso(q.quota)}` : peso(n); $("#quanti").textContent = `${A.docs.length === 1 ? "1 documento" : A.docs.length + " documenti"}, ${n ? peso(n) : "0 KB"}. Solo su questo iPhone`; $("#perc").textContent = k > 0 && k < 0.01 ? "<1%" : Math.round(k * 100) + "%"; $("#arco").setAttribute("stroke-dasharray", `${Math.max(k ? 2 : 0, k * 276.5)} 277`); };
+ui.entra.imp = async () => { rete(); stato(); $("#copias").textContent = mem.get("copia") ? "Ultima: " + quando(mem.get("copia")) : "Mai fatta"; const q = await navigator.storage?.estimate?.().catch(() => 0), n = A.docs.reduce((a, d) => a + d.size, 0), k = q ? Math.min(1, q.usage / q.quota) : 0; $("#usato").textContent = q ? `${peso(q.usage)} su ${peso(q.quota)}` : peso(n); $("#quanti").textContent = `${A.docs.length === 1 ? "1 documento" : A.docs.length + " documenti"}, ${n ? peso(n) : "0 KB"}. Solo su questo iPhone`; $("#perc").textContent = k > 0 && k < 0.01 ? "<1%" : Math.round(k * 100) + "%"; $("#arco").setAttribute("stroke-dasharray", `${Math.max(k ? 2 : 0, k * 276.5)} 277`); };
 $("#copia").onclick = async (e) => { const b = e.currentTarget, em = b.querySelector("em"); if (!A.docs.length) return nota("Non ci sono documenti da copiare"); if (b.disabled) return; b.disabled = true; em.textContent = "Preparo";
   try { const { Zip, ZipPassThrough, strToU8 } = await import("fflate"), parti = []; let er; const z = new Zip((x, d) => (x ? (er = x) : parti.push(d))), metti = (n, by) => { const f = new ZipPassThrough(n); z.add(f); f.push(by, true); if (er) throw er; }; metti("slabpdf.json", strToU8(JSON.stringify({ v: 1, cartelle: A.cart, documenti: A.docs.map(({ copertina, ...d }) => d) }))); for (const d of A.docs) metti(`documenti/${d.id}.pdf`, new Uint8Array(await (await AR.leggiFile(d.id)).arrayBuffer())); z.end();
     const f = new File(parti, `SlabPDF copia ${new Date().toISOString().slice(0, 10)}.zip`, { type: "application/zip" }); apri("Copia pronta", `<p class="nota2">${A.docs.length} documenti, ${peso(f.size)}. Salvala nell'app File o su un altro dispositivo.</p><button class="pieno grande" id="sc">Salva la copia</button>`, () => ($("#sc").onclick = async () => { if (await condividi([f])) { mem.set("copia", Date.now()); $("#copias").textContent = "Ultima: " + quando(Date.now()); chiudi(); } })); } catch (x) { nota("Copia non riuscita: " + x.message); } finally { b.disabled = false; em.textContent = "Prepara"; } };
 $("#ripr").onclick = () => $("#fzip").click();
 async function ripristina([f]) { nota("Leggo la copia"); try { const { unzipSync, strFromU8 } = await import("fflate"), z = unzipSync(new Uint8Array(await f.arrayBuffer())); if (!z["slabpdf.json"]) throw new Error("non è una copia di SlabPDF"); const j = JSON.parse(strFromU8(z["slabpdf.json"])); let n = 0, no = 0; for (const c of j.cartelle) if (!A.cart.some((x) => x.nome === c.nome)) { const k = { nome: String(c.nome), c: "abvitr".includes(c.c) ? c.c : "a", quando: +c.quando || Date.now() }; await AR.salvaCartella(k); A.cart.push(k); }
     for (const d of j.documenti) { const by = z[`documenti/${d.id}.pdf`]; if (!/^[\w-]+$/.test(d.id) || A.docs.some((x) => x.id === d.id)) continue; if (!by) { no++; continue; } const blob = new Blob([by], { type: "application/pdf" }); let r = {}; try { r = await chiedi("pdf", "info", [blob]); } catch (e) { if (!/^PASSWORD/.test(e.message)) { no++; continue; } } const k = { id: d.id, n: String(d.n), p: r.pagine || 0, data: +d.data || Date.now(), c: String(d.c || ""), size: blob.size, copertina: r.copertina || null }; await AR.salvaDoc(k, blob); A.docs.push(k); n++; }
-    A.docs.sort((a, b) => b.data - a.data); elenchi(); ui.entra.imp(); nota(`${n} documenti ripristinati${no ? `, ${no} non leggibili` : ""}`); } catch (e) { nota("Ripristino non riuscito: " + e.message); } }
+    A.docs.sort((a, b) => b.data - a.data); elenchi(); OCR.controlla(); ui.entra.imp(); nota(`${n} documenti ripristinati${no ? `, ${no} non leggibili` : ""}`); } catch (e) { nota("Ripristino non riuscito: " + e.message); } }
 /* ---- aggiornamenti ---- */
 let nuovo; const pronta = (r) => { nuovo = r.waiting; if (nuovo && navigator.serviceWorker.controller) { $("#agg em").textContent = "Aggiorna ora"; nota("Nuova versione pronta: la installi da Impostazioni"); } };
 $("#agg").onclick = async () => { if (nuovo) return nuovo.postMessage("attiva"); const r = await navigator.serviceWorker?.getRegistration(); if (!r) return nota("Aggiornamenti non disponibili qui"); try { await r.update(); if (!r.installing && !r.waiting) nota("Hai già l'ultima versione"); else nota("Scarico la nuova versione"); } catch { nota("Serve la rete per controllare"); } };
@@ -125,15 +164,16 @@ righe({
   sopra(c) { if (c === meta) return; meta?.classList.remove("bersaglio"); meta = c; c?.classList.add("bersaglio"); },
   lascia(ok) { const m = meta, d = preso; m?.classList.remove("bersaglio"); meta = preso = null; $("#vassoio").hidden = true; if (!ok || !m) return; if (m.dataset.qui === "+") nuovaCartella(d); else if (m.dataset.qui === d.c) nota("È già in " + d.c); else mettiIn(d, m.dataset.qui); },
 });
-document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if ("chiudi" in d) return chiudi(); if (d.t) { chiudi(); return strumento(d.t); } if (d.td) { chiudi(); return strumento(d.td, [doc]); } if (d.doc !== undefined) { chiudi(); const x = A.docs.find((z) => z.id === d.doc); return x ? apriDoc(x) : nota("Questo documento è stato eliminato"); } if (d.cart !== undefined) return apriCartella(d.cart); if (d.f) return F[d.f](); if ("indietro" in d) return ui.indietro(); if (d.vai) ui.vai(d.vai); });
+document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if ("chiudi" in d) return chiudi(); if (d.t) { chiudi(); return strumento(d.t); } if (d.td) { chiudi(); return strumento(d.td, [doc]); } if (d.doc !== undefined) { chiudi(); const x = A.docs.find((z) => z.id === d.doc); return x ? apriDoc(x, d.q, +d.pg || 0) : nota("Questo documento è stato eliminato"); } if (d.cart !== undefined) return apriCartella(d.cart); if (d.f) return F[d.f](); if ("indietro" in d) return ui.indietro(); if (d.vai) ui.vai(d.vai); });
 ui.entra.ed = (t) => { if (t === 1 && doc) A.docs.includes(doc) ? mostraDoc() : ui.vai("home"); };
 /* ---- avvio ---- */
 collega(A); cat(""); disOtto();
 (async () => {
   try { await AR.apriArchivio(); A.docs = await AR.documenti(); A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
-    const n = await avviaScanner(async (nome, blob) => { const d = await A.aggiungiPdf(nome, blob); ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); nota("Salvato"); });
+    const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); nota("Salvato"); });
     if (n) apri("Scansione da finire", `<p class="nota2">${n === 1 ? "C'è 1 pagina" : `Ci sono ${n} pagine`} non ancora salvate.</p><button class="pieno grande" id="rp">Continua</button><button class="lastra grande" id="rn" style="margin-top:12px">Elimina</button>`, () => { $("#rn").onclick = () => { chiudi(); F.scarta(); }; $("#rp").onclick = () => { chiudi(); F.riprendi(); }; });
   } catch (e) { elenchi(); apri("Archivio non disponibile", `<p class="nota2">I documenti non si possono salvare: ${esc(e.message)}. Chiudi e riapri l'app.</p>`); }
+  OCR.avviaOcr(A, stato).then(stato).catch(() => {});
   lavoratore().catch(() => {});
 })();
-self.__slab = { ui, A };
+self.__slab = { ui, A, OCR };

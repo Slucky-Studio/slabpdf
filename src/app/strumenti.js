@@ -21,6 +21,7 @@ export const CAT = [
   ["Converti", "a", [
     ["PDF in foto", "foto", "Una foto per ogni pagina.", ["doc", P, "seg:tipo:Formato:JPG|PNG", "seg:qualita:Qualità:Normale|Alta"], ""],
     ["Foto in PDF", "pdf", "Le foto così come sono, senza cercare il foglio.", ["foto", "seg:a4:Pagina:A4|Grande come la foto"], ""],
+    ["Riconosci testo", "leggi", "Legge le scansioni: poi il testo si può cercare, selezionare e copiare.", ["doc", "seg:modo:Lettura:Veloce|Precisa"], ""],
     ["Estrai testo", "evid", "Copia il testo dei PDF che lo contengono.", ["doc"], ""]]],
   ["Sicurezza", "r", [
     ["Password", "lucch", "Senza password il PDF non si apre. Se la dimentichi non si può recuperare.", ["doc", "pw:pw:Password", "pw:pw2:Ripeti la password"], "Protetto"],
@@ -118,7 +119,11 @@ export function strumento(nome, parti) {
     if (t.o.includes("foto") && !foto.length) return nota("Scegli le foto");
     b.disabled = true; es.innerHTML = '<div class="lastra campo"><b style="margin:0" id="lav"><span class="attesa"></span>Ci sto lavorando</b></div>'; b.scrollIntoView({ block: "end", behavior: "smooth" });
     try {
-      if (nome === "Foto in PDF") {
+      if (nome === "Riconosci testo") {
+        if (!sc[0]) throw new Error("Scegli un documento"); if (!sc[0].p) throw new Error("Il documento è protetto: togli prima la password con Sblocca");
+        const r = await A.leggiTesto(sc[0], o.modo === "Precisa" ? "preciso" : "leggero", (l) => { const z = $("#lav"); if (z) z.innerHTML = `<span class="attesa"></span>Leggo la pagina ${l.i + 1} di ${l.n}`; }), t2 = A.testoIntero(r); if (!t2) throw new Error("Non ho trovato testo in queste pagine");
+        mostraTesto(es, sc[0], t2, r.solo ? "Il PDF è firmato o ha limiti di modifica: il testo resta solo nell'app" : "Il testo ora è dentro il documento");
+      } else if (nome === "Foto in PDF") {
         const l = []; for (const [i, f] of foto.entries()) { $("#lav").textContent = `Foto ${i + 1} di ${foto.length}`; const m = await createImageBitmap(f), k = Math.min(1, 3508 / Math.max(m.width, m.height)), c = document.createElement("canvas"); c.width = m.width * k; c.height = m.height * k; c.getContext("2d").drawImage(m, 0, 0, c.width, c.height); m.close(); l.push(await new Promise((z) => c.toBlob(z, "image/jpeg", 0.88))); c.width = c.height = 0; }
         fatto([await A.aggiungiPdf("Foto in PDF", await chiedi("pdf", "pdfDaFoto", [l, o.a4 === "A4"]))]);
       } else if (nome === "PDF in foto") {
@@ -128,7 +133,7 @@ export function strumento(nome, parti) {
         const file = []; for (const d of sc) { const blob = await leggiFile(d.id), x = await conPw(d, (pw) => chiedi("pdf", "info", [blob, pw])); if (!x) { es.innerHTML = ""; return; } file.push({ blob, pw: pwNote.get(d.id) }); }
         if (nome === "Sblocca" && !file[0].pw) throw new Error("Questo PDF non ha una password");
         const r = await chiedi("pdf", "strumento", [nome, file, o]);
-        if (r.testo) { es.innerHTML = `<div class="lastra campo"><b>Testo</b><div class="letto"></div><div class="due"><button class="lastra" id="cpt">Copia</button><button class="pieno" id="cdt">Condividi</button></div></div>`; es.querySelector(".letto").textContent = r.testo; $("#cpt").onclick = async () => { try { await navigator.clipboard.writeText(r.testo); nota("Copiato"); } catch { nota("Copia non riuscita: usa Condividi"); } }; $("#cdt").onclick = () => condividi([new File([r.testo], nomeFile(sc[0].n) + ".txt", { type: "text/plain" })]); }
+        if (r.testo) mostraTesto(es, sc[0], r.testo);
         else {
           const n = [], base = multi ? sc[0].n + " e altri" : sc[0].n; for (const [i, f] of r.file.entries()) { const d = await A.aggiungiPdf(`${base} (${t.r.toLowerCase()}${r.file.length > 1 ? " " + (i + 1) : ""})`, f.blob, { pw: nome === "Password" ? o.pw : nome === "Sblocca" ? undefined : file[0].pw, c: sc[0].c }); n.push(d); }
           fatto(n, r.info || (nome === "Comprimi" ? (n[0].size < sc[0].size * 0.97 ? `Da ${peso(sc[0].size)} a ${peso(n[0].size)}` : "Questo file era già leggero: non si riduce di più") : ""));
@@ -138,6 +143,13 @@ export function strumento(nome, parti) {
     function fatto(n, info) { es.innerHTML = `<div class="lastra el"><header><h2>Fatto</h2></header>${info ? `<p class="nota2" style="margin:10px 14px 4px">${info}.</p>` : ""}${n.map((d) => riga(d)).join("")}</div>`; }
   };
   dis();
+}
+/** Testo con Copia e Condividi, come .txt o .md. */
+export function mostraTesto(es, d, testo, info = "") {
+  es.innerHTML = `<div class="lastra campo"><b>Testo</b>${info ? `<p class="nota2" style="margin:0 0 10px">${info}.</p>` : ""}<div class="letto"></div><button class="pieno grande" id="cpt">Copia tutto</button><div class="due pari" style="margin-top:12px"><button class="lastra" id="cdt">File .txt</button><button class="lastra" id="cdm">File .md</button></div></div>`; es.querySelector(".letto").textContent = testo;
+  $("#cpt").onclick = async () => { try { await navigator.clipboard.writeText(testo); nota("Copiato"); } catch { nota("Copia non riuscita: usa File .txt"); } };
+  $("#cdt").onclick = () => condividi([new File([testo], nomeFile(d.n) + ".txt", { type: "text/plain" })]);
+  $("#cdm").onclick = () => condividi([new File([`# ${d.n}\n\n` + testo.replace(/^(Pagina \d+)$/gm, "## $1")], nomeFile(d.n) + ".md", { type: "text/markdown" })]);
 }
 /** Firma su un PDF salvato: nasce una copia firmata, l'originale resta. */
 export async function firmaPdf(d, da = 0, poi) {

@@ -2,9 +2,24 @@
 
 PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato sul telefono.
 
-**Stato: M1.** Funzionano: archivio e cartelle, lettore, importazione, condivisione, scanner di base (ricerca del foglio, scatto automatico, sei filtri, più pagine), 18 strumenti PDF, copia di sicurezza, uso senza rete. Nell'app compaiono solo gli strumenti che funzionano.
+**Stato: M4.** Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 20 strumenti PDF, copia di sicurezza, uso senza rete, lettura del testo (OCR). Nell'app compaiono solo gli strumenti che funzionano.
 
-**Mancano:** correzione manuale degli angoli e pagine curve (M2), lettura del testo con PDF ricercabile (M4), annotazioni, firma e oscuramento (M6), Word ed Excel (M7), firma digitale e confronto (M8).
+**Mancano:** scansione di documenti lunghi, annotazioni e oscuramento (M6), Word ed Excel (M7), firma digitale e confronto (M8).
+
+## Lettura del testo
+- Parte da sola dopo il salvataggio (si spegne dalle Impostazioni), una pagina per volta; si ferma durante la scansione e riprende se l'app viene chiusa.
+- Il testo va nel PDF come livello invisibile: si cerca e si seleziona anche in altre app. Le pagine che hanno già il loro testo non si toccano. I PDF firmati digitalmente o con limiti di modifica non si riscrivono: il testo resta solo nell'app. Quelli con password non si leggono.
+- **Veloce:** PaddleOCR tiny, sulla foto senza filtro quando c'è. **Precisa:** PaddleOCR tiny e Tesseract italiano insieme, uniti per posizione (`src/lib/lettura.js`).
+
+Banco di prova: 7 pagine inventate, "fotografate" storte e in ombra, in Chromium su computer. Errori sui caratteri e parole esatte:
+
+| Lettura | Senza filtro | Per la stampa |
+|---|---|---|
+| Veloce | 0,9%, 95% | 2,2%, 90% |
+| Solo Tesseract | 1,0%, 98% | 0,6%, 98% |
+| Precisa | 0,3%, 99% | 0,2%, 99% |
+
+PaddleOCR small è stato scartato: con le foto difficili fa più errori del tiny ed è circa tre volte più lento. **Limiti:** foto mosse, righe curve e caratteri sotto gli 8 punti peggiorano molto (usare Spiana); pagine girate di lato e scrittura a mano non sono gestite.
 
 - Nel repository c'è solo codice. I campioni in `samples/` sono inventati: **mai documenti veri**, il repository è pubblico.
 - Nessuna richiesta verso altri siti: la impone una Content-Security-Policy.
@@ -12,9 +27,12 @@ PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato su
 ## Comandi
 `npm ci`, `npm test`, `npm run build`, `npm run serve` (http://localhost:8123/slabpdf/). Ogni push su `main` prova, pubblica su GitHub Pages e collauda il sito vero con WebKit e Chromium (`scripts/collaudo.mjs`).
 
+Banco OCR: `python3 scripts/banco-campioni.py`, poi `node scripts/banco-ocr.mjs <chromium>` con il server acceso (`FILTRO=orig`, `CAMPIONI=.cache/duro/`).
+
 ## Dove sta cosa
 - `src/app/`: app. `archivio.js` (IndexedDB), `scanner.js`, `strumenti.js` (catalogo), `gesti.js` (pressione, swipe, sposta), `ui.js`, `motori.js`
-- `src/lib/pdf-strumenti.js`: operazioni PDF; `src/lib/immagini.js`: foglio, prospettiva, filtri
+- `src/app/ocr.js`: coda di lettura e ricerca; `src/lib/lettura.js`: ordine di lettura e fusione
+- `src/lib/pdf-strumenti.js`: operazioni PDF e testo invisibile; `src/lib/immagini.js`: foglio, prospettiva, filtri
 - `src/workers/`: motori fuori dal thread della pagina
 - `src/prove/`: pagina di misura della M0, pubblicata in `/prove/`
 - `src/web/sw.js`: uso senza rete. Se cambi una libreria in `vendor/`, alza il numero di `MOTORI`
