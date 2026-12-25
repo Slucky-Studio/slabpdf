@@ -1,6 +1,6 @@
 import { $, $$, ui, u, ic, esc, mem, nota, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
-import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js";
+import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js";
 /* ---- documenti ---- */
 const A = { docs: [], cart: [] }, cop = new Map();
 const copertina = (d) => { if (!d.copertina) return ""; if (!cop.has(d.id)) cop.set(d.id, URL.createObjectURL(d.copertina)); return cop.get(d.id); };
@@ -48,6 +48,7 @@ async function dipingi(el, io) {
 }
 let tocco = 0, tx, ty;
 $("#fogli").addEventListener("pointerup", (e) => { const p = e.target.closest(".pg"); if (!p) return; const t = performance.now(); if (t - tocco < 320 && Math.hypot(e.clientX - tx, e.clientY - ty) < 30) { tocco = 0; const r = p.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height; zoom = zoom === 1 ? 2.4 : 1; $("#ed").classList.toggle("zoomato", zoom > 1); $$("#fogli .pg").forEach((x) => (x.style.width = zoom * 100 + "%")); const q = p.getBoundingClientRect(); $("#ed").scrollTop += q.top + fy * q.height - e.clientY; $("#fogli").scrollLeft = zoom > 1 ? fx * q.width - $("#fogli").clientWidth / 2 : 0; $$("#fogli .pg").forEach((x) => { if (x.firstChild) dipingi(x, giroL); }); } else { tocco = t; tx = e.clientX; ty = e.clientY; } });
+$("#firmadoc").onclick = () => { if (!file) return nota("Aspetta che il documento si apra"); firmaPdf(doc, 0, (n) => { apriDoc(n); nota("Salvata la copia firmata"); }); };
 $("#invia").onclick = () => (file ? condividi([file]) : nota("Aspetta che il documento si apra"));
 /* ---- fogli ---- */
 const griglia = (l) => l.map((n) => `<button data-t="${n}">${ic(T[n].c, T[n].i)}<span>${n}</span></button>`).join("");

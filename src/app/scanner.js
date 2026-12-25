@@ -179,7 +179,9 @@ async function salva(nome) {
 }
 export async function avviaScanner(f) {
   archivia = f; pagine = (await leggiVario("bozza").catch(() => 0)) || []; conta();
-  ui.entra.cam = apriCam; ui.esce.cam = () => { chiudiCam(); sost = null; /* chi esce senza scattare non sostituisce più niente */ }; ui.entra.rev = () => mostra(); ui.esce.rev = () => { giroN++; };
+  const barra = (c) => { document.querySelector("meta[name=theme-color]").content = c; document.documentElement.style.background = document.body.style.background = c; };
+  ui.entra.cam = () => { barra("#10161f"); apriCam(); }; // anche l'ora e la batteria stanno sullo scuro della fotocamera
+  ui.esce.cam = () => { chiudiCam(); self.__tema(); sost = null; /* chi esce senza scattare non sostituisce più niente */ }; ui.entra.rev = () => mostra(); ui.esce.rev = () => { giroN++; };
   document.addEventListener("visibilitychange", () => { if (ui.qui !== "cam") return; document.hidden ? chiudiCam() : apriCam(); });
   $("#scatto").onclick = scatta; $("#pila").onclick = () => { sost = null; ora = pagine.length - 1; ui.vai("rev"); };
   $$(".modo button").forEach((b) => (b.onclick = () => { auto = b.textContent === "Auto"; $$(".modo button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));

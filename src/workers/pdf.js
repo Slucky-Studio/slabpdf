@@ -38,6 +38,7 @@ servi({
   async foto(i, dpi, tipo, q) { const p = letto.loadPage(i), b = p.getBounds(); p.destroy(); const id = await immagineDi(letto, i, Math.min(5000, ((b[2] - b[0]) * dpi) / 72)), c = new OffscreenCanvas(id.width, id.height); c.getContext("2d").putImageData(id, 0, 0); const f = await c.convertToBlob({ type: tipo, quality: q }); c.width = c.height = 0; return f; },
   async strumento(nome, file, opz) {
     const ds = []; for (const f of file) ds.push(apri(mupdf, await byte(f.blob), f.pw));
+    for (const f of opz?.firme || []) f.by = await byte(f.blob);
     const r = nome === "Comprimi" ? { file: [await comprimi(mupdf, ds[0], opz.livello, inJpeg)] } : esegui(mupdf, nome, ds, opz);
     ds.forEach((d) => { try { d.destroy(); } catch {} });
     if (r.file) r.file = r.file.map((f) => ({ blob: new Blob([f.by], { type: "application/pdf" }), pagine: f.pagine }));

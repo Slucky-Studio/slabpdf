@@ -35,3 +35,11 @@ test("comprimi riduce una foto e lascia intatto il testo", async () => {
   const by = d.saveToBuffer("compress").asUint8Array().slice(), c = await comprimi(mupdf, apri(mupdf, by), "Molto", async (p) => ({ by: p.asJPEG(40), w: p.getWidth(), h: p.getHeight() }));
   assert.equal(c.fatte, 1); assert.ok(c.by.length < by.length * 0.8, `${c.by.length} di ${by.length}`); const z = apri(mupdf, c.by); assert.match(testoDi(z)[0], /Resto qui/); const q = z.loadPage(0).toPixmap([1, 0, 0, 1, 0, 0], mupdf.ColorSpace.DeviceRGB, false).getPixels(); let n = 0; for (let i = 0; i < q.length; i++) if (q[i] < 200) n++; assert.ok(n > 100000, "immagine sparita");
 });
+test("firma: finisce dove la si vede, anche su pagine ruotate", () => {
+  const pm = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 100, 50], false); pm.clear(0); const by = pm.asPNG();
+  for (const ruota of [0, 90, 180, 270]) {
+    const [r] = esegui(mupdf, "Firma", [apri(mupdf, crea(2, "Alfa", { ruota }))], { firme: [{ pag: 1, x: 0.7, y: 0.8, w: 0.2, by }] }).file;
+    const d = apri(mupdf, r.by), vede = (i, x, y) => { const q = d.loadPage(i).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB), p = q.getPixels(), o = Math.round(y * q.getHeight()) * q.getStride() + Math.round(x * q.getWidth()) * 3; return p[o]; };
+    assert.ok(vede(1, 0.7, 0.8) < 40, "firma, rotazione " + ruota); assert.ok(vede(1, 0.3, 0.8) > 200); assert.ok(vede(0, 0.7, 0.8) > 200, "l'altra pagina resta pulita"); assert.match(testoDi(d)[1], /Alfa 2/);
+  }
+});

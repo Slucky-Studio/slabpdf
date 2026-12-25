@@ -232,3 +232,12 @@ html,body{position:fixed;inset:0;width:100%;height:auto}
 .spunte .doc>svg{display:none}.spunte [role=checkbox]::after{content:"";flex:none;width:26px;height:26px;margin-left:auto;border-radius:50%;border:2px solid var(--faint)}.spunte [aria-checked=true]::after{content:"✓";background:#1173dc;border-color:#1173dc;color:#fff;font-weight:700;display:grid;place-items:center}
 .tratto{display:flex;align-items:center;gap:8px;margin-bottom:10px}.tratto .scrivi{width:72px;text-align:center;padding:0 6px}
 #tc.toglie .pgg button[aria-pressed=true]{outline:3px solid #d0343a;outline-offset:2px}#tc.toglie .pgg button[aria-pressed=true]::after{background:#d0343a}
+
+/* sotto la barra di iOS ogni schermata parte dal suo stesso colore e sfuma: niente linea di stacco */
+#app::after{content:"";display:block;position:absolute;inset:0 0 auto 0;height:34px;z-index:40;pointer-events:none;background:linear-gradient(var(--barra,#f3dcdc) 0,transparent)}
+#app:has(#cam.on)::after{display:none}
+/* dividi a intervalli ed elimina pagine */
+#tc.toglie #fai{background:#d0343a;color:#fff}
+#gint{margin-top:14px}#gint button[aria-pressed=true]{outline:3px solid #1173dc;outline-offset:2px}#gint button[data-n]::after{content:attr(data-n);position:absolute;top:4px;right:4px;left:auto;bottom:auto;inset:4px 4px auto auto;width:20px;height:20px;border-radius:50%;background:#1173dc;color:#fff;font-size:12px;line-height:20px;text-align:center;opacity:1;border:0;transform:none}
+.tratto.att{box-shadow:0 0 0 2px #1173dc;border-radius:14px;padding:6px}
+#posa .banco.con{height:calc(100dvh - 322px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}

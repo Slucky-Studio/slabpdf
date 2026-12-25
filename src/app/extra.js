@@ -115,7 +115,9 @@ export async function apriFirme(scelta) {
   });
 }
 /* ---- mettere la firma ---- */
-let P = null; // { p, firme }
+// Il bersaglio è la pagina in scansione oppure le pagine di un PDF salvato.
+let P = null, prossimo = null;
+export function firmaSu(b) { prossimo = b; ui.vai("posa"); }
 const rapporti = new WeakMap();
 async function rapporto(blob) { if (!rapporti.has(blob)) { const b = await createImageBitmap(blob); rapporti.set(blob, b.height / b.width); b.close(); } return rapporti.get(blob); }
 async function segnaFirme() {
@@ -125,21 +127,36 @@ async function segnaFirme() {
     el.querySelector("img").src = URL.createObjectURL(f.blob); Object.assign(el.style, { left: f.x * W - w / 2 + "px", top: f.y * H - h / 2 + "px", width: w + "px", height: h + "px" }); c.append(el);
   }
 }
-function metti(f) { if (!P) return; P.firme.push({ blob: f.blob, x: 0.68, y: 0.82, w: 0.34, g: P.p.giro }); segnaFirme(); }
+function metti(f) { if (!P) return; P.firme.push({ blob: f.blob, x: 0.68, y: 0.82, w: 0.34, g: P.giro }); segnaFirme(); }
+/** La pagina in scansione: le firme già messe si portano nel verso in cui è girata adesso. */
+function dellaScansione() {
+  const p = S.pagina(); if (!p?.blob) return null;
+  return {
+    n: 1, giro: p.giro, tela: () => S.componi(p, 1800, true),
+    async firme(c) {
+      const l = (p.firme || []).map((f) => { const q = posto(f, p.giro); return { blob: f.blob, x: q.x, y: q.y, w: q.d % 180 ? (f.w * c.height) / c.width : f.w, g: p.giro, d: q.d }; });
+      // una firma messa prima di girare la pagina resta girata con lei
+      for (const f of l) if (f.d) { const b = await createImageBitmap(f.blob), o = f.d % 180 ? tela(b.height, b.width) : tela(b.width, b.height), x = o.getContext("2d"); x.translate(o.width / 2, o.height / 2); x.rotate((f.d * Math.PI) / 180); x.drawImage(b, -b.width / 2, -b.height / 2); if (f.d % 180) f.w *= b.height / b.width; f.blob = await inBlob(o); b.close(); }
+      return l;
+    },
+    async salva([l]) { p.firme = l.map(({ blob, x, y, w, g }) => ({ blob, x, y, w, g })); if (!p.firme.length) delete p.firme; await S.salvaBozza(); ui.indietro(); },
+  };
+}
+async function pagina(i) {
+  const io = P; io.i = i; io.pronta = false; $$("#pcarta .fm").forEach((z) => z.remove()); $$("#pfila button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.i === i));
+  const c = await io.b.tela(i); if (io !== P || io.i !== i) return; const t = $("#ptela"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0);
+  io.firme = io.tutte[i] ||= io.b.firme ? await io.b.firme(c) : []; c.width = c.height = 0; stendi($("#pbanco"), $("#pcarta"), t.width, t.height); io.pronta = true; await segnaFirme();
+}
 async function apriPosa() {
-  const p = S.pagina(); if (!p?.blob) return ui.indietro();
-  // le firme già messe si portano nel verso in cui la pagina è girata adesso
-  const io = (P = { p, firme: [] });
-  const c = await S.componi(p, 1800, true); if (io !== P) return; const t = $("#ptela"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0);
-  P.firme = (p.firme || []).map((f) => { const q = posto(f, p.giro); return { blob: f.blob, x: q.x, y: q.y, w: q.d % 180 ? (f.w * c.height) / c.width : f.w, g: p.giro, d: q.d }; });
-  // una firma messa prima di girare la pagina resta girata con lei
-  for (const f of P.firme) if (f.d) { const b = await createImageBitmap(f.blob), o = f.d % 180 ? tela(b.height, b.width) : tela(b.width, b.height), x = o.getContext("2d"); x.translate(o.width / 2, o.height / 2); x.rotate((f.d * Math.PI) / 180); x.drawImage(b, -b.width / 2, -b.height / 2); if (f.d % 180) f.w *= b.height / b.width; f.blob = await inBlob(o); b.close(); }
-  c.width = c.height = 0; stendi($("#pbanco"), $("#pcarta"), t.width, t.height); await segnaFirme(); if (!P.firme.length) apriFirme(metti);
+  const b = prossimo || dellaScansione(); prossimo = null; if (!b) return ui.indietro();
+  P = { b, i: 0, giro: b.giro || 0, tutte: [], firme: [] };
+  $("#pfila").hidden = b.n < 2; $("#pbanco").classList.toggle("con", b.n > 1); $("#pfila").innerHTML = b.n > 1 ? Array.from({ length: b.n }, (_, i) => `<button data-i="${i}" aria-label="Pagina ${i + 1}">${i + 1}</button>`).join("") : "";
+  $("#ptela").width = $("#ptela").height = 0; const io = P; await pagina(b.da || 0); if (io === P && !P.tutte.some((l) => l?.length)) apriFirme(metti);
 }
 function legaPosa() {
   const c = $("#pcarta"); let m = null;
   c.onpointerdown = (e) => {
-    const el = e.target.closest(".fm"); if (!el || !P) return; const f = P.firme[+el.dataset.i]; if (e.target.tagName === "B") { P.firme.splice(+el.dataset.i, 1); return segnaFirme(); }
+    const el = e.target.closest(".fm"); if (!el || !P?.pronta) return; const f = P.firme[+el.dataset.i]; if (e.target.tagName === "B") { P.firme.splice(+el.dataset.i, 1); return segnaFirme(); }
     m = { f, el, id: e.pointerId, x: e.clientX, y: e.clientY, fx: f.x, fy: f.y, w: f.w, scala: e.target.tagName === "I", r: el.offsetHeight / el.offsetWidth }; c.setPointerCapture(e.pointerId);
   };
   c.onpointermove = (e) => {
@@ -149,7 +166,8 @@ function legaPosa() {
   };
   c.onpointerup = c.onpointercancel = () => (m = null);
   $("#pnuova").onclick = () => apriFirme(metti);
-  $("#pfatto").onclick = async () => { if (!P) return; P.p.firme = P.firme.map(({ blob, x, y, w, g }) => ({ blob, x, y, w, g })); if (!P.p.firme.length) delete P.p.firme; await S.salvaBozza(); ui.indietro(); };
+  $("#pfila").onclick = (e) => { const b = e.target.closest("button"); if (b && P) pagina(+b.dataset.i).catch((z) => nota(z.message)); };
+  $("#pfatto").onclick = async () => { if (!P?.pronta) return; try { await P.b.salva(Array.from({ length: P.b.n }, (_, i) => P.tutte[i] || [])); } catch (e) { nota("Non salvato: " + e.message); } };
   ui.entra.posa = () => apriPosa().catch((e) => nota("Non riesco ad aprire la pagina: " + e.message)); ui.esce.posa = () => { P = null; segnaFirme(); };
   $("#ffirma").onchange = async (e) => {
     const l = [...e.target.files]; e.target.value = ""; if (!l.length || !scegliendo) return; const scelta = scegliendo; chiudi(); nota("Preparo la firma");

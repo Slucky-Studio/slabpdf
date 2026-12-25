@@ -16,12 +16,13 @@ function penna(mupdf, d) {
   return {
     largo: (s, c) => [...s].reduce((t, k) => t + f.advanceGlyph(f.encodeCharacter(k.codePointAt(0)), 0), 0) * c,
     /** Scrive sopra la pagina i, in coordinate di come la si vede (anche se è ruotata). */
-    scrivi(i, crea, alfa = 1) {
+    scrivi(i, crea, alfa = 1, immagini = []) {
       const p = d.findPage(i), [x0, y0, x1, y1] = riquadro(p), r = giro(p), L = r % 180 ? y1 - y0 : x1 - x0, A = r % 180 ? x1 - x0 : y1 - y0;
       const m = { 0: [1, 0, 0, 1, x0, y0], 90: [0, 1, -1, 0, x1, y0], 180: [-1, 0, 0, -1, x1, y1], 270: [0, -1, 1, 0, x0, y1] }[r];
       const vecchie = p.getInheritable("Resources"), ris = d.newDictionary(); // copia: le risorse possono essere condivise fra pagine
       if (vecchie.isDictionary()) vecchie.forEach((v, k) => ris.put(k, v));
       for (const [tipo, nome, val] of [["Font", "SlabF", rif], ["ExtGState", "SlabG" + Math.round(alfa * 100), (gs[alfa] ||= d.addObject({ ca: alfa, CA: alfa }))]]) { const n = d.newDictionary(), o = ris.get(tipo); if (o.isDictionary()) o.forEach((v, k) => n.put(k, v)); n.put(nome, val); ris.put(tipo, n); }
+      if (immagini.length) { const n = d.newDictionary(), o = ris.get("XObject"); if (o.isDictionary()) o.forEach((v, k) => n.put(k, v)); for (const [nome, val] of immagini) n.put(nome, val); ris.put("XObject", n); }
       p.put("Resources", ris);
       const c = p.get("Contents"), a = d.newArray(); a.push(d.addStream("q\n", {}));
       if (c.isArray()) c.forEach((v) => a.push(v)); else if (!c.isNull()) a.push(c);
@@ -35,8 +36,17 @@ export const testoDi = (d) => { const t = []; for (let i = 0; i < d.countPages()
 
 /** Ognuna riceve (mupdf, [documenti aperti], opzioni) e restituisce { file: [{by, pagine, nome?}] } oppure { testo }. */
 export const OPERAZIONI = {
+  /** `firme`: { pag, x, y (centro, in frazioni della pagina vista), w (frazione della larghezza), by (PNG) }. */
+  Firma(m, [d], { firme }) {
+    const k = penna(m, d);
+    for (const i of new Set(firme.map((f) => f.pag))) {
+      const l = firme.filter((f) => f.pag === i).map((f, j) => { const im = new m.Image(f.by); return { ...f, nome: "SlabI" + j, rif: d.addImage(im), alto: im.getHeight() / im.getWidth() }; });
+      k.scrivi(i, (L, A) => l.map((f) => { const w = f.w * L, h = w * f.alto; return `q ${w} 0 0 ${h} ${f.x * L - w / 2} ${A * (1 - f.y) - h / 2} cm /${f.nome} Do Q`; }).join(" "), 1, l.map((f) => [f.nome, f.rif]));
+    }
+    return { file: [d] };
+  },
   Unisci(m, ds) { const n = new m.PDFDocument(); for (const d of ds) { const g = n.newGraftMap(); for (let i = 0; i < d.countPages(); i++) g.graftPage(-1, d, i); } return { file: [n] }; },
-  Dividi(m, [d], { modo, intervalli }) { const t = d.countPages(); if (modo === "Scelgo io") { if (!intervalli?.length || intervalli.some(([a, b]) => !(a >= 1 && b >= a && b <= t))) throw new Error(`Gli intervalli vanno da 1 a ${t}`); return { file: intervalli.map(([a, b]) => nuovo(m, d, Array.from({ length: b - a + 1 }, (_, j) => a - 1 + j))) }; } if (t < 2) throw new Error("Questo documento ha una pagina sola"); const k = modo === "A metà" ? Math.ceil(t / 2) : modo === "Ogni 2 pagine" ? 2 : 1, f = []; for (let i = 0; i < t; i += k) f.push(nuovo(m, d, Array.from({ length: Math.min(k, t - i) }, (_, j) => i + j))); return { file: f }; },
+  Dividi(m, [d], { modo, intervalli }) { const t = d.countPages(); if (modo === "Intervallo") { if (!intervalli?.length || intervalli.some(([a, b]) => !(a >= 1 && b >= a && b <= t))) throw new Error(`Gli intervalli vanno da 1 a ${t}`); return { file: intervalli.map(([a, b]) => nuovo(m, d, Array.from({ length: b - a + 1 }, (_, j) => a - 1 + j))) }; } if (t < 2) throw new Error("Questo documento ha una pagina sola"); const k = modo === "A metà" ? Math.ceil(t / 2) : modo === "Ogni 2 pagine" ? 2 : 1, f = []; for (let i = 0; i < t; i += k) f.push(nuovo(m, d, Array.from({ length: Math.min(k, t - i) }, (_, j) => i + j))); return { file: f }; },
   "Estrai pagine"(m, [d], { pagine }) { return { file: [nuovo(m, d, pagine)] }; },
   "Elimina pagine"(m, [d], { pagine }) { const r = Array.from({ length: d.countPages() }, (_, i) => i).filter((i) => !pagine.includes(i)); if (!r.length) throw new Error("Deve restare almeno una pagina"); d.rearrangePages(r); return { file: [d] }; },
   Riordina(m, [d], { ordine }) { d.rearrangePages(ordine); return { file: [d] }; },
