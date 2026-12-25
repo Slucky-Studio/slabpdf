@@ -5,7 +5,7 @@ const P = "pag:Quali pagine";
 export const CAT = [
   ["Organizza", "b", [
     ["Unisci", "unisci", "Mette più PDF in un solo documento, nell'ordine che vedi.", ["files"], "Uniti"],
-    ["Dividi", "dividi", "Separa un PDF in più documenti.", ["doc", "seg:modo:Come dividere:Ogni pagina|Ogni 2 pagine|A metà"], "Parte"],
+    ["Dividi", "dividi", "Separa un PDF in più documenti.", ["doc", "seg:modo:Come dividere:Ogni pagina|Ogni 2 pagine|A metà|Scelgo io"], "Parte"],
     ["Riordina", "pagine", "Tieni premuta una pagina e spostala.", ["doc", "ord"], "Riordinato"],
     ["Estrai pagine", "pdf", "Crea un PDF con le pagine scelte.", ["doc", P], "Estratte"],
     ["Elimina pagine", "cestino", "Toglie le pagine scelte. L'originale resta.", ["doc", P], "Ridotto"],
@@ -35,7 +35,7 @@ const pwNote = new Map(); export const pwDi = (d) => pwNote.get(d.id);
 export async function conPw(d, f) { let pw = pwNote.get(d.id), sb = false; for (;;) try { const r = await f(pw); if (pw) pwNote.set(d.id, pw); return r; } catch (e) { if (!/^PASSWORD/.test(e.message)) throw e; pw = await chiediPw(d.n, sb || e.message !== "PASSWORD"); sb = true; if (pw === null) return null; } }
 export function strumento(nome, parti) {
   const t = T[nome], multi = t.o.includes("files"), ok = A.docs.filter((d) => d); let sc = parti || (multi ? [] : ok.slice(0, 1)), foto = [], io = 0;
-  $("#tt").textContent = nome; ui.vai("tool"); const tc = $("#tc");
+  $("#tt").textContent = nome; ui.vai("tool"); const tc = $("#tc"); tc.classList.toggle("toglie", nome === "Elimina pagine"); let tratti = [[1, sc[0]?.p || 1]];
   const riga = (d, a) => A.rigaDoc(d, a);
   const dis = async () => {
     const mio = ++io;
@@ -49,13 +49,13 @@ export function strumento(nome, parti) {
       if (k === "range") return `<div class="lastra campo"><b>${l}</b><div class="int2"><input type="range" data-id="${id}" min="${a}" max="${b}" value="${c}" data-u="${un}" aria-label="${l}"><output>${c}${un}</output></div></div>`;
       if (k === "testo" || k === "pw") return `<label class="lastra campo"><b>${l}</b><input class="scrivi" data-id="${id}" autocomplete="off" maxlength="120" ${k === "pw" ? 'type="password"' : `value="${esc(a || "")}"`}></label>`;
       return `<button class="lastra sw" role="switch" data-id="${id}" aria-checked="${a === "1"}"><span>${l}</span><i></i></button>`;
-    }).join("") + `<div id="es"></div><button class="pieno grande" id="fai">${nome}</button>`;
-    tc.querySelectorAll(".segm[data-id]").forEach((g) => (g.onclick = (e) => { const b = e.target.closest("button"); if (b) g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
+    }).join("") + (nome === "Dividi" ? '<div class="lastra campo" id="tratti" hidden></div>' : "") + `<div id="es"></div><button class="pieno grande" id="fai">${nome}</button>`;
+    tc.querySelectorAll(".segm[data-id]").forEach((g) => (g.onclick = (e) => { const b = e.target.closest("button"); if (b) g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); if (b && $("#tratti")) { $("#tratti").hidden = b.textContent !== "Scelgo io"; segnaTratti(); } }));
     tc.querySelectorAll("[role=switch]").forEach((b) => (b.onclick = () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true")));
     tc.querySelectorAll("input[type=range]").forEach((r) => (r.oninput = () => (r.nextElementSibling.value = r.value + r.dataset.u)));
     if ($("#scf")) $("#scf").onclick = () => A.scegliFoto((f) => { foto = f; dis(); });
     tc.querySelectorAll("[data-togli]").forEach((b) => (b.onclick = () => { sc = sc.filter((d) => d.id !== b.dataset.togli); dis(); }));
-    tc.querySelectorAll("[data-camb]").forEach((b) => (b.onclick = () => apri("Scegli un documento", `<div class="lastra el">${A.docs.filter((d) => !multi || !sc.includes(d)).map((d) => riga(d, "pr")).join("") || '<p class="vuoto">Li hai già aggiunti tutti.</p>'}</div>`, (f) => f.querySelectorAll("[data-pr]").forEach((z) => (z.onclick = () => { const d = A.docs.find((x) => x.id === z.dataset.pr); sc = multi ? [...sc, d] : [d]; chiudi(); dis(); })))));
+    tc.querySelectorAll("[data-camb]").forEach((b) => (b.onclick = () => multi ? scegliTanti() : apri("Scegli un documento", `<div class="lastra el">${A.docs.map((d) => riga(d, "pr")).join("") || '<p class="vuoto">Non hai ancora documenti.</p>'}</div>`, (f) => f.querySelectorAll("[data-pr]").forEach((z) => (z.onclick = () => { const d = A.docs.find((x) => x.id === z.dataset.pr); sc = [d]; tratti = [[1, d.p || 1]]; chiudi(); dis(); })))));
     $("#fai").onclick = fai;
     const g = tc.querySelector(".pgg");
     if (g && sc[0]) {
@@ -67,8 +67,28 @@ export function strumento(nome, parti) {
       } catch (e) { if (mio === io) g.innerHTML = `<p class="vuoto">${esc(e.message)}</p>`; }
     }
   };
+  /** Unisci: si spuntano tutti i documenti che servono; con + se ne aggiungono da File o Foto. */
+  function scegliTanti(scelti = sc.map((d) => d.id)) {
+    apri("Scegli i documenti", `<div class="lastra el spunte">${A.docs.map((d) => riga(d, "sp").replace("<button ", `<button role="checkbox" aria-checked="${scelti.includes(d.id)}" `)).join("") || '<p class="vuoto">Non hai ancora documenti: usa il +.</p>'}</div><button class="pieno grande" id="agg2">Fatto</button>`, (f) => {
+      const conta = () => ($("#agg2").textContent = scelti.length ? (scelti.length === 1 ? "Usa 1 documento" : `Usa ${scelti.length} documenti`) : "Fatto");
+      f.querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { const id = b.dataset.sp, c = scelti.includes(id); scelti = c ? scelti.filter((z) => z !== id) : [...scelti, id]; b.setAttribute("aria-checked", !c); conta(); })); conta();
+      $("#agg2").onclick = () => { sc = scelti.map((id) => A.docs.find((d) => d.id === id)).filter(Boolean); chiudi(); dis(); };
+      $("#piuu").onclick = () => apri("Aggiungi", `<div class="due pari"><button class="lastra" id="dapdf">Da File</button><button class="lastra" id="dafoto">Da Foto</button></div>`, () => {
+        const poi = (nuovi) => scegliTanti([...scelti, ...nuovi.map((d) => d.id)]);
+        $("#dapdf").onclick = () => { chiudi(); A.scegliPdf(poi); }; $("#dafoto").onclick = () => { chiudi(); A.scegliFoto(async (l) => poi(await A.fotoInPdf(l))); };
+      });
+    }, `<button class="tondo lastra" id="piuu" aria-label="Aggiungi da File o Foto">${u("piu")}</button>`);
+  }
+  function segnaTratti() {
+    const b = $("#tratti"), n = sc[0]?.p || 1; if (!b || b.hidden) return;
+    b.innerHTML = `<b>Un documento per ogni intervallo (pagine: ${n})</b>${tratti.map((t, i) => `<div class="tratto">Da <input class="scrivi" inputmode="numeric" data-t="${i}" data-j="0" value="${t[0]}" aria-label="Da pagina"> a <input class="scrivi" inputmode="numeric" data-t="${i}" data-j="1" value="${t[1]}" aria-label="A pagina">${tratti.length > 1 ? `<button class="tondo lastra" data-via="${i}" aria-label="Togli">${u("x")}</button>` : ""}</div>`).join("")}<button class="lastra grande" id="altrotr">Aggiungi intervallo</button>`;
+    b.querySelectorAll("input").forEach((z) => { z.oninput = () => (tratti[+z.dataset.t][+z.dataset.j] = parseInt(z.value, 10)); z.onfocus = () => z.select(); });
+    b.querySelectorAll("[data-via]").forEach((z) => (z.onclick = () => { tratti.splice(+z.dataset.via, 1); segnaTratti(); }));
+    $("#altrotr").onclick = () => { const da = Math.min(n, (tratti[tratti.length - 1][1] || 0) + 1); tratti.push([da, n]); segnaTratti(); };
+  }
   const fai = async () => {
     const o = {}, es = $("#es"), b = $("#fai"); tc.querySelectorAll("[data-id]").forEach((e) => (o[e.dataset.id] = e.classList.contains("segm") ? e.querySelector("[aria-pressed=true]").textContent : e.type === "range" ? +e.value : e.tagName === "INPUT" ? e.value.trim() : e.getAttribute("aria-checked") === "true"));
+    if (nome === "Dividi") o.intervalli = tratti;
     if (multi && sc.length < 2) return nota("Aggiungi almeno 2 documenti"); if ("pw2" in o) { if (!o.pw) return nota("Scrivi la password"); if (o.pw !== o.pw2) return nota("Le due password sono diverse"); }
     const g = tc.querySelector(".pgg"); if (g) { const tutte = [...g.querySelectorAll("[data-p]")]; if (!tutte.length) return nota("Le pagine non sono ancora pronte"); if ("ord" in g.dataset) o.ordine = tutte.map((z) => +z.dataset.p); else { o.pagine = tutte.filter((z) => z.getAttribute("aria-pressed") === "true").map((z) => +z.dataset.p); if (!o.pagine.length) return nota("Scegli almeno una pagina"); } }
     if (t.o.includes("foto") && !foto.length) return nota("Scegli le foto");

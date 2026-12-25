@@ -45,6 +45,30 @@ servi({
     const p = await cerca(piccola(d), guida); return { orig, punti: p || INTERA, trovato: !!p, blob: await taglia(d, p || INTERA) };
   },
   async ritaglia(b, punti) { return { blob: await taglia(daBitmap(b), punti) }; },
+  /** Gomma magica: sotto il tratto rimette la carta, con la sua luce locale. `punti` e `raggio` in frazioni. */
+  async gomma(b, punti, raggio) {
+    const W = b.width, H = b.height, c = new OffscreenCanvas(W, H), x = c.getContext("2d"); x.drawImage(b, 0, 0); b.close();
+    const k = Math.min(1, 600 / Math.max(W, H)), p = new OffscreenCanvas(Math.round(W * k), Math.round(H * k)), px = p.getContext("2d", { willReadFrequently: true }); px.drawImage(c, 0, 0, p.width, p.height);
+    const im = px.getImageData(0, 0, p.width, p.height), src = cv.matFromImageData(im), rgb = new cv.Mat(), ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(31, 31));
+    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB); cv.morphologyEx(rgb, rgb, cv.MORPH_CLOSE, ker); cv.medianBlur(rgb, rgb, 21); cv.cvtColor(rgb, src, cv.COLOR_RGB2RGBA);
+    px.putImageData(new ImageData(new Uint8ClampedArray(src.data), p.width, p.height), 0, 0); [src, rgb, ker].forEach((m) => m.delete());
+    const s = new OffscreenCanvas(W, H), sx = s.getContext("2d"); sx.drawImage(p, 0, 0, W, H); sx.globalCompositeOperation = "destination-in"; sx.lineCap = sx.lineJoin = "round"; sx.lineWidth = 2 * raggio * Math.max(W, H);
+    sx.beginPath(); punti.forEach(([a, b2], i) => sx[i ? "lineTo" : "moveTo"](a * W, b2 * H)); if (punti.length === 1) sx.lineTo(punti[0][0] * W + 0.1, punti[0][1] * H); sx.stroke(); x.drawImage(s, 0, 0);
+    return { blob: await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }) };
+  },
+  /** Pulizia automatica: via ombre, grigiore e puntini isolati. I colori restano. */
+  async pulisci(b) {
+    const d = daBitmap(b, 3508), W = d.width, H = d.height, o = filtra(cv, d.data, W, H, "colore"), n = W * H;
+    const scuro = new Uint8Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) { const v = Math.min(o[j], o[j + 1], o[j + 2]); if (v > 212) o[j] = o[j + 1] = o[j + 2] = 255; else scuro[i] = 255; }
+    const bin = cv.matFromArray(H, W, cv.CV_8UC1, scuro), et = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat(), tanti = cv.connectedComponentsWithStats(bin, et, st, ce, 8, cv.CV_32S);
+    const piccolo = Math.max(6, Math.round((Math.max(W, H) / 1000) ** 2 * 7)), eti = et.data32S, S = st.data32S, grandi = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (eti[i] && S[eti[i] * 5 + 4] >= piccolo) grandi[i] = 255;
+    // un puntino vicino a una scritta è un accento o un punto: resta
+    const g = cv.matFromArray(H, W, cv.CV_8UC1, grandi), l = 2 * Math.round(Math.max(W, H) / 200) + 1, ker = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(l, l)); cv.dilate(g, g, ker);
+    const vicino = g.data; for (let i = 0, j = 0; i < n; i++, j += 4) if (eti[i] && S[eti[i] * 5 + 4] < piccolo && !vicino[i]) o[j] = o[j + 1] = o[j + 2] = 255;
+    [bin, et, st, ce, g, ker].forEach((m) => m.delete());
+    const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(o, W, H), 0, 0); return { blob: await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }) };
+  },
   async cerca(b) { return { punti: await cerca(daBitmap(b, 720)) }; },
   async applica(b, nome, forza) { const d = daBitmap(b, 3508), o = await inBitmap(filtra(cv, d.data, d.width, d.height, nome, forza), d.width, d.height); return { b: o, __trasferisci: [o] }; },
   async filtra(forza) {

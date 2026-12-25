@@ -20,9 +20,14 @@ A.aggiungiPdf = async (n, blob, { pw, c = "" } = {}) => {
 };
 let inCartella = ""; // si riempie solo quando l'importazione parte da una cartella
 async function importaPdf(file) { let ult, n = 0; const c = inCartella; inCartella = ""; nota("Importo"); for (const f of file) try { ult = await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }), { c }); n++; } catch (e) { nota(`${f.name}: ${e.message}`); await new Promise((r) => setTimeout(r, 1500)); } if (c && n) apriCartella(c); else if (n === 1) apriDoc(ult); else if (n) { ui.vai("sal"); nota(n + " documenti importati"); } }
+let suPdf; A.scegliPdf = (f) => { suPdf = f; $("#fpdf2").click(); };
+A.fotoInPdf = async (lista) => { // una foto per pagina, in un solo documento
+  nota("Preparo le foto"); const l = []; for (const f of lista) try { const m = await createImageBitmap(f), k = Math.min(1, 3508 / Math.max(m.width, m.height)), c = document.createElement("canvas"); c.width = m.width * k; c.height = m.height * k; c.getContext("2d").drawImage(m, 0, 0, c.width, c.height); m.close(); l.push(await new Promise((z) => c.toBlob(z, "image/jpeg", 0.88))); c.width = c.height = 0; } catch { nota(`${f.name}: non riesco ad aprirla`); }
+  return l.length ? [await A.aggiungiPdf("Foto", await chiedi("pdf", "pdfDaFoto", [l, true]))] : [];
+};
 let suFoto; A.scegliFoto = (f) => { suFoto = f; $("#ffoto").click(); };
 const scelta = (id, f) => ($(id).onchange = (e) => { const l = [...e.target.files]; e.target.value = ""; if (l.length) f(l); });
-scelta("#fpdf", importaPdf); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina);
+scelta("#fpdf", importaPdf); scelta("#fpdf2", async (file) => { const n = []; for (const f of file) try { n.push(await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }))); } catch (e) { nota(`${f.name}: ${e.message}`); } suPdf?.(n); }); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina);
 /* ---- lettore ---- */
 let doc, file, giroL = 0, zoom = 1, oss;
 async function apriDoc(d) { doc = d; file = null; ui.vai("ed"); mostraDoc(); }

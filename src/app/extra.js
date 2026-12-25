@@ -1,0 +1,162 @@
+// Ritocchi della scansione: vista grande, gomma magica e firme.
+import { $, $$, ui, apri, chiudi, nota, chiedi1, u, esc } from "./ui.js";
+import { chiedi } from "./motori.js";
+import { leggiVario, salvaVario } from "./archivio.js";
+let S; // lo scanner presta pagine e disegno
+const tela = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+const inBlob = (c, tipo = "image/png", q) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("memoria finita"))), tipo, q));
+/* ---- firme sulla pagina ----
+   Posizione e larghezza in frazioni della pagina com'era girata quando la firma è stata messa (`g`). */
+function posto(f, giro) {
+  const d = (giro - f.g + 360) % 360, cx = f.x, cy = f.y;
+  const [x, y] = d === 90 ? [1 - cy, cx] : d === 180 ? [1 - cx, 1 - cy] : d === 270 ? [cy, 1 - cx] : [cx, cy];
+  return { x, y, d };
+}
+export async function disegnaFirme(c, p) {
+  if (!p.firme?.length) return; const x = c.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); // la tela arriva con la rotazione ancora impostata
+  for (const f of p.firme) {
+    const b = await createImageBitmap(f.blob), { x: cx, y: cy, d } = posto(f, p.giro), w = f.w * (d % 180 ? c.height : c.width), h = (w * b.height) / b.width;
+    x.save(); x.translate(cx * c.width, cy * c.height); x.rotate((d * Math.PI) / 180); x.drawImage(b, -w / 2, -h / 2, w, h); x.restore(); b.close();
+  }
+}
+/** Mette la tela nel banco, più grande possibile. */
+function stendi(banco, carta, w, h) { const k = Math.min((banco.clientWidth - 8) / w, (banco.clientHeight - 8) / h); carta.style.width = w * k + "px"; carta.style.height = h * k + "px"; }
+/* ---- vista grande ---- */
+let giroB = 0, indirizzi = [], zoom = 1;
+const libera = () => { indirizzi.forEach((z) => URL.revokeObjectURL(z)); indirizzi = []; };
+async function grande() {
+  const io = ++giroB, l = S.pagine(), qui = S.pagina(); libera(); zoom = 1; $("#big").classList.remove("zoomato"); $("#titbig").textContent = l.length === 1 ? "Anteprima" : `${l.length} pagine`;
+  $("#grandi").innerHTML = l.map(() => `<img alt="" style="aspect-ratio:.707">`).join(""); const img = $$("#grandi img"), primo = Math.max(0, l.indexOf(qui));
+  // prima la pagina toccata, poi le altre
+  for (const i of [primo, ...l.keys()].filter((v, k, a) => a.indexOf(v) === k)) {
+    try { const c = await S.componi(l[i], 1800); if (io !== giroB) return; const b = await inBlob(c, "image/jpeg", 0.85); img[i].style.aspectRatio = `${c.width}/${c.height}`; c.width = c.height = 0; const z = URL.createObjectURL(b); indirizzi.push(z); img[i].src = z; if (i === primo && i) { await img[i].decode().catch(() => {}); $("#big").scrollTop = img[i].offsetTop - 70; } } catch (e) { nota("Non riesco a mostrare una pagina: " + e.message); }
+  }
+}
+function legaGrande() {
+  let t0 = 0, x0, y0;
+  $("#grandi").addEventListener("pointerup", (e) => {
+    const p = e.target.closest("img"); if (!p) return; const t = performance.now();
+    if (t - t0 < 320 && Math.hypot(e.clientX - x0, e.clientY - y0) < 30) {
+      t0 = 0; const r = p.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height; zoom = zoom === 1 ? 2.4 : 1; $("#big").classList.toggle("zoomato", zoom > 1); $$("#grandi img").forEach((z) => (z.style.width = zoom * 100 + "%"));
+      const q = p.getBoundingClientRect(); $("#big").scrollTop += q.top + fy * q.height - e.clientY; $("#grandi").scrollLeft = zoom > 1 ? fx * q.width - $("#grandi").clientWidth / 2 : 0;
+    } else { t0 = t; x0 = e.clientX; y0 = e.clientY; }
+  });
+  ui.entra.big = grande; ui.esce.big = () => { giroB++; libera(); $("#grandi").innerHTML = ""; };
+}
+/* ---- gomma magica ---- */
+let G = null; // { p, blob, passi, tratto, r, occupata }
+async function disegnaGomma() {
+  const g = G; if (!g) return; const c = await S.componi({ ...g.p, blob: g.blob }, 1800, true); if (g !== G) return;
+  const t = $("#gtela"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0); await disegnaFirme(t, g.p); c.width = c.height = 0;
+  stendi($("#gbanco"), t.parentElement, t.width, t.height); const s = $("#gsegno"), r = t.parentElement.getBoundingClientRect(); s.width = r.width * 2; s.height = r.height * 2;
+}
+// dal punto toccato sulla pagina girata al punto sull'immagine diritta
+const dritto = ([x, y], g) => (g === 90 ? [y, 1 - x] : g === 180 ? [1 - x, 1 - y] : g === 270 ? [1 - y, x] : [x, y]);
+function legaGomma() {
+  const s = $("#gsegno"), punto = (e) => { const r = s.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  const segna = () => { const x = s.getContext("2d"), l = Math.max(s.width, s.height); x.clearRect(0, 0, s.width, s.height); x.strokeStyle = "rgba(58,151,244,.45)"; x.lineCap = x.lineJoin = "round"; x.lineWidth = 2 * G.r * l; x.beginPath(); G.tratto.forEach(([a, b], i) => x[i ? "lineTo" : "moveTo"](a * s.width, b * s.height)); if (G.tratto.length === 1) x.lineTo(G.tratto[0][0] * s.width + 0.1, G.tratto[0][1] * s.height); x.stroke(); };
+  s.onpointerdown = (e) => { if (!G || G.occupata || G.tratto) return; s.setPointerCapture(e.pointerId); G.tratto = [punto(e)]; segna(); };
+  s.onpointermove = (e) => { if (G?.tratto && !G.occupata) { G.tratto.push(punto(e)); segna(); } };
+  s.onpointerup = s.onpointercancel = async () => {
+    const g = G; if (!g?.tratto || g.occupata) return; g.occupata = true;
+    try { const punti = g.tratto.map((q) => dritto(q, g.p.giro)), b = await createImageBitmap(g.blob), r = await chiedi("img", "gomma", [b, punti, g.r], [b]); if (g !== G) return; g.passi.push(g.blob); g.blob = r.blob; await disegnaGomma(); }
+    catch (e) { nota("Gomma non riuscita: " + e.message); } finally { g.occupata = false; g.tratto = null; if (g === G) s.getContext("2d").clearRect(0, 0, s.width, s.height); }
+  };
+  $("#gmis").onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; $$("#gmis button").forEach((z) => z.setAttribute("aria-pressed", z === b)); if (G) G.r = +b.dataset.r; };
+  $("#gindietro").onclick = () => { if (!G?.passi.length || G.occupata) return; G.blob = G.passi.pop(); disegnaGomma(); };
+  $("#gfatto").onclick = async () => { const g = G; if (!g || g.occupata) return; if (g.blob !== g.p.blob) await S.cambia(g.p, g.blob); ui.indietro(); };
+  ui.entra.gom = () => { const p = S.pagina(); if (!p?.blob) return ui.indietro(); G = { p, blob: p.blob, passi: [], tratto: null, r: +$("#gmis [aria-pressed=true]").dataset.r }; disegnaGomma().catch((e) => nota(e.message)); };
+  ui.esce.gom = () => { G = null; };
+}
+/* ---- firme salvate ---- */
+const leggi = async () => (await leggiVario("firme").catch(() => 0)) || [];
+const scrivi = (l) => salvaVario("firme", l.length ? l : undefined);
+/** Ritaglia al tratto, con un filo di margine. */
+function stretta(c) {
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 <= x0 || y1 <= y0) return null; const m = 8, o = tela(x1 - x0 + 2 * m, y1 - y0 + 2 * m); o.getContext("2d").drawImage(c, x0 - m, y0 - m, o.width, o.height, 0, 0, o.width, o.height); return o;
+}
+/** Da una foto della firma su carta: la carta diventa trasparente, resta l'inchiostro. */
+async function daFoto(file) {
+  const b = await createImageBitmap(file), k = Math.min(1, 1200 / Math.max(b.width, b.height)), c = tela(b.width * k, b.height * k), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(b, 0, 0, c.width, c.height); b.close();
+  // luce della carta stimata a riquadri: regge anche con un'ombra di traverso
+  const W = c.width, H = c.height, im = x.getImageData(0, 0, W, H), d = im.data, L = 40, nx = Math.ceil(W / L), ny = Math.ceil(H / L), carta = new Float32Array(nx * ny);
+  const luce = (i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = []; for (let y = j * L; y < Math.min(H, (j + 1) * L); y += 2) for (let z = i * L; z < Math.min(W, (i + 1) * L); z += 2) v.push(luce((y * W + z) * 4)); v.sort((a, b) => a - b); carta[j * nx + i] = v[Math.floor(v.length * 0.85)] || 255; }
+  for (let y = 0; y < H; y++) for (let z = 0; z < W; z++) { const i = (y * W + z) * 4, a = (carta[Math.floor(y / L) * nx + Math.floor(z / L)] - luce(i) - 28) / 55; d[i + 3] = a <= 0 ? 0 : a >= 1 ? 255 : a * 255; if (a > 0) { d[i] *= 0.75; d[i + 1] *= 0.75; d[i + 2] *= 0.75; } }
+  x.putImageData(im, 0, 0); return stretta(c);
+}
+const nomina = (blob, proposto, poi) => chiedi1("Nome della firma", proposto, "Salva", async (nome) => { try { const l = await leggi(), f = { id: Date.now().toString(36) + l.length, nome, blob }; await scrivi([...l, f]); poi?.(f); } catch (e) { nota("Firma non salvata: " + e.message); } });
+function disegnaNuova(scelta) {
+  apri("Disegna la firma", `<canvas class="disegno" aria-label="Riquadro per la firma"></canvas><div class="segm misure" style="margin-top:12px"><button data-c="#111418" aria-pressed="true">Nero</button><button data-c="#14389a">Blu</button><button id="fpul">Cancella</button></div><button class="pieno grande" id="fok">Avanti</button>`, (f) => {
+    const c = f.querySelector(".disegno"), x = c.getContext("2d"); let colore = "#111418", ult = null, tratti = [];
+    requestAnimationFrame(() => { c.width = c.clientWidth * 3; c.height = c.clientHeight * 3; });
+    const punto = (e) => { const r = c.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * c.width, ((e.clientY - r.top) / r.height) * c.height]; };
+    const linea = (a, b) => { x.strokeStyle = colore; x.lineWidth = 8; x.lineCap = x.lineJoin = "round"; x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke(); };
+    const tutto = () => { x.clearRect(0, 0, c.width, c.height); for (const t of tratti) t.forEach((q, i) => linea(t[i - 1] || [q[0] + 0.1, q[1]], q)); };
+    c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); ult = punto(e); tratti.push([ult]); linea(ult, [ult[0] + 0.1, ult[1]]); };
+    c.onpointermove = (e) => { if (!ult) return; const q = punto(e); linea(ult, q); tratti[tratti.length - 1].push(q); ult = q; };
+    c.onpointerup = c.onpointercancel = () => (ult = null);
+    f.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { colore = b.dataset.c; f.querySelectorAll("[data-c]").forEach((z) => z.setAttribute("aria-pressed", z === b)); tutto(); }));
+    $("#fpul").onclick = () => { tratti = []; tutto(); };
+    $("#fok").onclick = async () => { const s = tratti.length && stretta(c); if (!s) return nota("Disegna la firma"); nomina(await inBlob(s), "La mia firma", scelta); };
+  });
+}
+let scegliendo = null;
+export async function apriFirme(scelta) {
+  scegliendo = scelta; const l = await leggi(), url = l.map((f) => URL.createObjectURL(f.blob));
+  apri("Le tue firme", `${l.length ? `<div class="firme">${l.map((f, i) => `<div><button class="lastra f" data-u="${i}"><img src="${url[i]}" alt=""><b>${esc(f.nome)}</b></button><button class="tondo lastra" data-r="${i}" aria-label="Rinomina">${u("matita")}</button><button class="tondo lastra" data-x="${i}" aria-label="Elimina">${u("cestino")}</button></div>`).join("")}</div>` : '<p class="nota2">Non ne hai ancora. Disegnala col dito o fotografala su un foglio bianco.</p>'}<div class="due pari"><button class="lastra" id="fdis">Disegna</button><button class="lastra" id="ffot">Da foto</button></div>`, (f) => {
+    f.querySelectorAll("img").forEach((i) => (i.onload = () => URL.revokeObjectURL(i.src)));
+    f.querySelectorAll("[data-u]").forEach((b) => (b.onclick = () => { chiudi(); scelta(l[+b.dataset.u]); }));
+    f.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { const v = l[+b.dataset.r]; chiedi1("Rinomina la firma", v.nome, "Salva", async (n) => { v.nome = n; await scrivi(l); apriFirme(scelta); }); }));
+    f.querySelectorAll("[data-x]").forEach((b) => (b.onclick = async () => { const i = +b.dataset.x, prima = [...l]; l.splice(i, 1); await scrivi(l); apriFirme(scelta); nota("Firma eliminata", async () => { await scrivi(prima); apriFirme(scelta); }); }));
+    $("#fdis").onclick = () => disegnaNuova(scelta); $("#ffot").onclick = () => $("#ffirma").click();
+  });
+}
+/* ---- mettere la firma ---- */
+let P = null; // { p, firme }
+const rapporti = new WeakMap();
+async function rapporto(blob) { if (!rapporti.has(blob)) { const b = await createImageBitmap(blob); rapporti.set(blob, b.height / b.width); b.close(); } return rapporti.get(blob); }
+async function segnaFirme() {
+  const c = $("#pcarta"); c.querySelectorAll(".fm").forEach((z) => { URL.revokeObjectURL(z.querySelector("img").src); z.remove(); }); if (!P) return; const W = c.clientWidth, H = c.clientHeight;
+  for (const [i, f] of P.firme.entries()) {
+    const w = f.w * W, h = w * (await rapporto(f.blob)), el = document.createElement("div"); el.className = "fm"; el.dataset.i = i; el.innerHTML = '<img alt=""><b aria-label="Togli">×</b><i aria-label="Ingrandisci">⤡</i>';
+    el.querySelector("img").src = URL.createObjectURL(f.blob); Object.assign(el.style, { left: f.x * W - w / 2 + "px", top: f.y * H - h / 2 + "px", width: w + "px", height: h + "px" }); c.append(el);
+  }
+}
+function metti(f) { if (!P) return; P.firme.push({ blob: f.blob, x: 0.68, y: 0.82, w: 0.34, g: P.p.giro }); segnaFirme(); }
+async function apriPosa() {
+  const p = S.pagina(); if (!p?.blob) return ui.indietro();
+  // le firme già messe si portano nel verso in cui la pagina è girata adesso
+  const io = (P = { p, firme: [] });
+  const c = await S.componi(p, 1800, true); if (io !== P) return; const t = $("#ptela"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0);
+  P.firme = (p.firme || []).map((f) => { const q = posto(f, p.giro); return { blob: f.blob, x: q.x, y: q.y, w: q.d % 180 ? (f.w * c.height) / c.width : f.w, g: p.giro, d: q.d }; });
+  // una firma messa prima di girare la pagina resta girata con lei
+  for (const f of P.firme) if (f.d) { const b = await createImageBitmap(f.blob), o = f.d % 180 ? tela(b.height, b.width) : tela(b.width, b.height), x = o.getContext("2d"); x.translate(o.width / 2, o.height / 2); x.rotate((f.d * Math.PI) / 180); x.drawImage(b, -b.width / 2, -b.height / 2); if (f.d % 180) f.w *= b.height / b.width; f.blob = await inBlob(o); b.close(); }
+  c.width = c.height = 0; stendi($("#pbanco"), $("#pcarta"), t.width, t.height); await segnaFirme(); if (!P.firme.length) apriFirme(metti);
+}
+function legaPosa() {
+  const c = $("#pcarta"); let m = null;
+  c.onpointerdown = (e) => {
+    const el = e.target.closest(".fm"); if (!el || !P) return; const f = P.firme[+el.dataset.i]; if (e.target.tagName === "B") { P.firme.splice(+el.dataset.i, 1); return segnaFirme(); }
+    m = { f, el, id: e.pointerId, x: e.clientX, y: e.clientY, fx: f.x, fy: f.y, w: f.w, scala: e.target.tagName === "I", r: el.offsetHeight / el.offsetWidth }; c.setPointerCapture(e.pointerId);
+  };
+  c.onpointermove = (e) => {
+    if (!m || e.pointerId !== m.id) return; const W = c.clientWidth, H = c.clientHeight, dx = (e.clientX - m.x) / W, dy = (e.clientY - m.y) / H, lim = (v) => Math.max(0, Math.min(1, v));
+    if (m.scala) { const w = Math.max(0.08, Math.min(1, m.w + dx * 2)); m.f.w = w; } else { m.f.x = lim(m.fx + dx); m.f.y = lim(m.fy + dy); }
+    const w = m.f.w * W, h = w * m.r; Object.assign(m.el.style, { left: m.f.x * W - w / 2 + "px", top: m.f.y * H - h / 2 + "px", width: w + "px", height: h + "px" });
+  };
+  c.onpointerup = c.onpointercancel = () => (m = null);
+  $("#pnuova").onclick = () => apriFirme(metti);
+  $("#pfatto").onclick = async () => { if (!P) return; P.p.firme = P.firme.map(({ blob, x, y, w, g }) => ({ blob, x, y, w, g })); if (!P.p.firme.length) delete P.p.firme; await S.salvaBozza(); ui.indietro(); };
+  ui.entra.posa = () => apriPosa().catch((e) => nota("Non riesco ad aprire la pagina: " + e.message)); ui.esce.posa = () => { P = null; segnaFirme(); };
+  $("#ffirma").onchange = async (e) => {
+    const l = [...e.target.files]; e.target.value = ""; if (!l.length || !scegliendo) return; const scelta = scegliendo; chiudi(); nota("Preparo la firma");
+    const buone = []; for (const f of l) { try { const s = await daFoto(f); if (s) buone.push(await inBlob(s)); } catch {} }
+    if (!buone.length) return nota("Non vedo la firma: usa un foglio bianco e più luce");
+    const avanti = (i) => i < buone.length && nomina(buone[i], buone.length > 1 ? `Firma ${i + 1}` : "La mia firma", (f) => (i === buone.length - 1 ? (buone.length > 1 ? apriFirme(scelta) : scelta(f)) : avanti(i + 1)));
+    avanti(0);
+  };
+}
+export function legaExtra(scanner) { S = scanner; legaGrande(); legaGomma(); legaPosa(); }

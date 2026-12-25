@@ -18,7 +18,7 @@ export function scorri(ui) {
     const t = e.target; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; W = app.clientWidth; scheda = SCHEDE.includes(ui.qui);
     const x = x0 - app.getBoundingClientRect().left;
     if (scheda) { if (!t.closest("#barra") && x > BORDO && x < W - BORDO) return; }
-    else if (t.closest("input,.filtri,.fila,.presa,#area,.zoomato,[data-ord],.letto")) return;
+    else if (t.closest("input,.filtri,.fila,.presa,#area,.banco,.zoomato,[data-ord],.letto")) return;
     t0 = performance.now(); st = 1;
   }, { passive: true });
   app.addEventListener("touchmove", (e) => {
@@ -55,7 +55,7 @@ export function tiraGiu(ui, chiudi) {
     if (st === 3) return; st = 0; if (e.touches.length > 1) return; const t = e.target;
     foglio = !!t.closest("#fb.on"); if (!foglio && document.querySelector(".fogliob.on")) return;
     cosa = foglio ? el("fb") : PAGINE.includes(ui.qui) ? t.closest("#" + ui.qui) : null; if (!cosa || cosa.scrollTop > 0) return;
-    if (t.closest("input[type=range],[data-ord],#otto,.pgg,.zoomato,.attivo,[contenteditable]")) return;
+    if (t.closest("input[type=range],[data-ord],#otto,.pgg,.zoomato,.attivo,.disegno,[contenteditable]")) return;
     for (let n = t; n && n !== cosa; n = n.parentElement) if (n.scrollTop > 0) return;
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; storia = []; st = 1;
   }, { passive: true });
@@ -90,7 +90,8 @@ export function tiraGiu(ui, chiudi) {
    destra = rinomina, sinistra = elimina, tieni premuto = prendi il documento e portalo su una cartella */
 export function righe({ rinomina, elimina, prendi, sopra, lascia }) {
   const app = document.querySelector("#app"), L = 104; let r, b, x0, y0, st = 0, t, base = 0, d = 0, aperta, ombra;
-  const metti = (g, x, anima) => { const k = g.querySelector("button.doc,button.voce"); g.classList.toggle("lento", !!anima); g.classList.toggle("dx", x > 0); g.classList.toggle("sx", x < 0); k.style.transform = x ? `translateX(${x}px)` : ""; };
+  // le scritte colorate sono larghe solo quanto lo spazio scoperto: sotto la scheda non c'è niente che possa trasparire
+  const metti = (g, x, anima) => { const k = g.querySelector("button.doc,button.voce"); g.style.setProperty("--sc", Math.abs(x) + "px"); g.classList.toggle("lento", !!anima); g.classList.toggle("dx", x > 0); g.classList.toggle("sx", x < 0); k.style.transform = x ? `translateX(${x}px)` : ""; };
   const chiudi = () => { if (aperta) { metti(aperta, 0, true); aperta = null; } };
   const fai = (g, x) => { const k = g.dataset.rg; metti(g, 0, true); aperta = null; (x > 0 ? rinomina : elimina)(k); };
   app.addEventListener("click", (e) => { const z = e.target.closest("[data-az]"); if (z) { e.stopPropagation(); return fai(z.closest(".rg"), z.dataset.az === "r" ? 1 : -1); } if (aperta) { e.stopPropagation(); e.preventDefault(); chiudi(); } }, true);
