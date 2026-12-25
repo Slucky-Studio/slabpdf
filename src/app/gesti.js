@@ -50,7 +50,7 @@ export function righe({ rinomina, elimina, prendi, sopra, lascia }) {
   app.addEventListener("touchstart", (e) => {
     clearTimeout(t); st = 0; if (e.touches.length > 1) return; const g = e.target.closest(".rg"); if (aperta && aperta !== g) { chiudi(); }
     if (!g || e.target.closest("[data-az]")) return; const x = e.touches[0].clientX - app.getBoundingClientRect().left; if (!g.closest(".fogliob") && (x < 24 || x > app.clientWidth - 24)) return; // il bordo cambia pagina
-    r = g; b = g.querySelector("button"); x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; base = aperta === g ? d : 0; st = 1;
+    r = g; b = g.querySelector("button.doc,button.voce"); x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; base = aperta === g ? d : 0; st = 1;
     if (!base && g.dataset.rg.startsWith("d:") && !g.closest(".fogliob")) t = setTimeout(() => {
       if (st !== 1) return; st = 3; prendi(r.dataset.rg); ombra = b.cloneNode(true); ombra.className = "doc ombra"; app.append(ombra); r.classList.add("preso2"); segui(x0, y0);
     }, 400);
