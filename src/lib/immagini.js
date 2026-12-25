@@ -8,8 +8,8 @@ const ordina = (p) => {
 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Cerca il foglio. Restituisce 4 punti in coordinate dell'immagine ricevuta, oppure null. */
-export function trovaFoglio(cv, rgba, w, h, lato = 480) {
+/** Tutti i quadrilateri dai contorni, in coordinate dell'immagine ricevuta. Da soli non bastano: il più grande spesso è il tavolo. */
+export function quadrilateri(cv, rgba, w, h, lato = 480) {
   const usati = [];
   const M = (...a) => { const m = new cv.Mat(...a); usati.push(m); return m; };
   try {
@@ -21,7 +21,7 @@ export function trovaFoglio(cv, rgba, w, h, lato = 480) {
     cv.GaussianBlur(grigia, grigia, new cv.Size(5, 5), 0);
     const W = grigia.cols, H = grigia.rows, area = W * H;
     const ker = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3)); usati.push(ker);
-    let migliore = null;
+    const tutti = [];
     const valuta = () => {
       const cs = new cv.MatVector(), ger = new cv.Mat();
       cv.findContours(mask, cs, ger, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
@@ -29,7 +29,7 @@ export function trovaFoglio(cv, rgba, w, h, lato = 480) {
         const c = cs.get(i), hull = new cv.Mat(), q = new cv.Mat();
         cv.convexHull(c, hull);
         const a = cv.contourArea(hull);
-        if (a > area * 0.12 && a < area * 0.985) {
+        if (a > area * 0.05 && a < area * 0.985) {
           const per = cv.arcLength(hull, true);
           for (const e of [0.02, 0.035, 0.05]) {
             cv.approxPolyDP(hull, q, e * per, true);
@@ -43,9 +43,7 @@ export function trovaFoglio(cv, rgba, w, h, lato = 480) {
               peggiore = Math.max(peggiore, Math.abs(cos));
             }
             if (peggiore > 0.5) break;
-            const riemp = Math.min(1, a / (cv.contourArea(q) || 1));
-            const punti = (a / area) * (1 - peggiore) * riemp;
-            if (!migliore || punti > migliore.punti) migliore = { punti, p };
+            tutti.push(p);
             break;
           }
         }
@@ -64,17 +62,18 @@ export function trovaFoglio(cv, rgba, w, h, lato = 480) {
     }
     cv.threshold(grigia, mask, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
     valuta();
-    return migliore && migliore.p.map((q) => ({ x: Math.min(w, (q.x + 0.5) / k), y: Math.min(h, (q.y + 0.5) / k) }));
+    return tutti.map((p) => p.map((q) => ({ x: Math.min(w, (q.x + 0.5) / k), y: Math.min(h, (q.y + 0.5) / k) })));
   } finally { usati.forEach((m) => m.delete()); }
 }
 
 /** Raddrizza il foglio. `massimo` limita il lato lungo per non esaurire la memoria. */
-export function raddrizza(cv, rgba, w, h, punti, massimo = 3508) {
+export function raddrizza(cv, rgba, w, h, punti, massimo = 3508, rapporto = 0) {
   // stringe di un soffio verso il centro per non lasciare il filo scuro del tavolo
   const mx = punti.reduce((t, p) => t + p.x / 4, 0), my = punti.reduce((t, p) => t + p.y / 4, 0);
   punti = punti.map((p) => ({ x: p.x + (mx - p.x) * 0.008, y: p.y + (my - p.y) * 0.008 }));
   const [a, b, c, d] = punti;
   let lw = Math.max(dist(a, b), dist(d, c)), lh = Math.max(dist(a, d), dist(b, c));
+  if (rapporto) { const sup = lw * lh; lw = Math.sqrt(sup / rapporto); lh = lw * rapporto; }
   const k = Math.min(1, massimo / Math.max(lw, lh));
   lw = Math.max(8, Math.round(lw * k)); lh = Math.max(8, Math.round(lh * k));
   const src = cv.matFromImageData({ data: rgba, width: w, height: h });

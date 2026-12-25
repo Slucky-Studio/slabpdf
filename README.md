@@ -20,4 +20,4 @@ PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato su
 - `src/web/sw.js`: uso senza rete. Se cambi una libreria in `vendor/`, alza il numero di `MOTORI`
 
 ## Licenza
-AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, docx-to-pdf-wasm (MIT), carattere Onest (OFL).
+AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, docx-to-pdf-wasm, scanic e il modello DocCornerNet per i bordi del foglio (MIT), carattere Onest (OFL).

@@ -87,9 +87,11 @@ $("#q").oninput = (e) => cat(e.target.value.trim().toLowerCase());
 let otto = mem.get("otto", PREDEFINITI).filter((n) => T[n]); const disOtto = () => ($("#otto").innerHTML = griglia(otto) || '<p class="vuoto" style="grid-column:1/-1">Tocca Scegli per aggiungere i tuoi strumenti.</p>');
 sposta($("#otto"), (k) => { otto = k.map((b) => b.dataset.t); mem.set("otto", otto); });
 /* ---- impostazioni ---- */
-const luce = (k) => { k === "alba" ? $("#app").removeAttribute("data-luce") : ($("#app").dataset.luce = k); $$("button[data-luce]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.luce === k)); mem.set("luce", k); document.querySelector("meta[name=theme-color]").content = document.body.style.background = { alba: "#ecd9df", menta: "#e3ead9", lilla: "#e6d6e6" }[k]; };
+const luce = (k) => { $("#app").dataset.luce = k; $$("button[data-luce]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.luce === k)); mem.set("luce", k); self.__tema(); };
 $$("button[data-luce]").forEach((b) => (b.onclick = () => luce(b.dataset.luce))); luce(mem.get("luce", "alba"));
-const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "onest.woff2"].map((f) => new URL("vendor/" + f, document.baseURI).href);
+const modo = (k) => { $$("button[data-modo]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.modo === k)); mem.set("modo", k); self.__tema(); };
+$$("button[data-modo]").forEach((b) => (b.onclick = () => modo(b.dataset.modo))); modo(mem.get("modo", "chiaro"));
+const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2"].map((f) => new URL("vendor/" + f, document.baseURI).href);
 async function rete(scarica) {
   try { if (!navigator.serviceWorker?.controller) { $("#retes").textContent = "Chiudi e riapri l'app una volta"; $("#retee").textContent = ""; return; } const c = await caches.open("slab-motori-1"); let man = 0; for (const m of MOTORI) if (!(await c.match(m))) { if (scarica) { $("#retee").textContent = "Scarico"; await (await fetch(m)).arrayBuffer(); if (!(await c.match(m))) man++; } else man++; }
     $("#retee").textContent = man ? "Scarica" : "Pronto"; $("#retee").className = man ? "" : "ok"; $("#retes").textContent = man ? "Mancano alcuni componenti" : "Tutto già sul telefono"; } catch { $("#retee").textContent = "Riprova"; $("#retes").textContent = "Serve la rete per completare"; }
@@ -124,7 +126,7 @@ collega(A); cat(""); disOtto();
 (async () => {
   try { await AR.apriArchivio(); A.docs = await AR.documenti(); A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
     const n = await avviaScanner(async (nome, blob) => { const d = await A.aggiungiPdf(nome, blob); ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); nota("Salvato"); });
-    if (n) apri("Scansione da finire", `<p class="nota2">${n === 1 ? "C'è 1 pagina" : `Ci sono ${n} pagine`} non ancora salvate.</p><button class="pieno grande" id="rp">Continua</button>`, () => ($("#rp").onclick = () => { chiudi(); F.riprendi(); }));
+    if (n) apri("Scansione da finire", `<p class="nota2">${n === 1 ? "C'è 1 pagina" : `Ci sono ${n} pagine`} non ancora salvate.</p><button class="pieno grande" id="rp">Continua</button><button class="lastra grande" id="rn" style="margin-top:12px">Elimina</button>`, () => { $("#rn").onclick = () => { chiudi(); F.scarta(); }; $("#rp").onclick = () => { chiudi(); F.riprendi(); }; });
   } catch (e) { elenchi(); apri("Archivio non disponibile", `<p class="nota2">I documenti non si possono salvare: ${esc(e.message)}. Chiudi e riapri l'app.</p>`); }
   lavoratore().catch(() => {});
 })();

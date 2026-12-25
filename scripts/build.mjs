@@ -11,10 +11,11 @@ await build({ ...base, entryPoints: ["src/workers/immagini.js"], outfile: out + 
 await build({ ...base, entryPoints: ["src/workers/pdf.js", "src/workers/paddle.js", "src/workers/office.js"], outdir: out + "workers", format: "esm", splitting: true, alias: { "onnxruntime-web": resolve("node_modules/onnxruntime-web/dist/ort.wasm.min.mjs") }, external: ["module", "node:fs", "node:path", "fs", "path", "node:module"] });
 await build({ ...base, entryPoints: ["src/app/app.js"], outdir: out, format: "esm", splitting: true, chunkNames: "pezzi/[name]-[hash]" });
 await build({ ...base, entryPoints: ["src/prove/prove.js"], outdir: out + "prove", format: "esm" });
-for (const [da, a] of [["app/index.html", "index.html"], ["app/stile.css", "stile.css"], ["prove/index.html", "prove/index.html"], ["prove/prove.css", "prove/prove.css"], ["web/manifest.webmanifest", "manifest.webmanifest"], ["web/icone", "icone"]]) await cp("src/" + da, out + a, { recursive: true });
+for (const [da, a] of [["app/index.html", "index.html"], ["app/stile.css", "stile.css"], ["app/tema.js", "tema.js"], ["prove/index.html", "prove/index.html"], ["prove/prove.css", "prove/prove.css"], ["web/manifest.webmanifest", "manifest.webmanifest"], ["web/icone", "icone"]]) await cp("src/" + da, out + a, { recursive: true });
 await cp(nm + "@fontsource-variable/onest/files/onest-latin-wght-normal.woff2", V + "onest.woff2");
 await cp("samples", out + "campioni", { recursive: true });
 await cp(nm + "@techstark/opencv-js/dist/opencv.js", V + "opencv.js");
+await cp(nm + "scanic-ml/dist/doccornernet_lean.bin", V + "foglio.bin");
 await cp(nm + "mupdf/dist/mupdf-wasm.wasm", V + "mupdf-wasm.wasm");
 for (const f of ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) await cp(nm + "onnxruntime-web/dist/" + f, V + "ort/" + f);
 await cp(nm + "tesseract.js/dist/worker.min.js", V + "tess/worker.min.js");
@@ -32,7 +33,7 @@ for (const { file, da, sha256 } of elenco) {
 }
 const versione = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
 // il guscio: tutto quello che serve per aprire l'app senza rete (i motori grandi stanno in vendor/, a parte)
-const guscio = ["./", "app.js", "stile.css", "manifest.webmanifest", "icone/icona-180.png", "icone/icona-512.png"]; for (const d of ["pezzi", "workers"]) for (const f of await readdir(out + d).catch(() => [])) if (!/office/.test(f)) guscio.push(`${d}/${f}`);
+const guscio = ["./", "app.js", "stile.css", "tema.js", "manifest.webmanifest", "icone/icona-180.png", "icone/icona-512.png"]; for (const d of ["pezzi", "workers"]) for (const f of await readdir(out + d).catch(() => [])) if (!/office/.test(f)) guscio.push(`${d}/${f}`);
 for (const f of ["sw.js"]) await writeFile(out + f, (await readFile("src/web/" + f, "utf8")).replaceAll("__VERSIONE__", versione).replace("__GUSCIO__", JSON.stringify(guscio)));
 for (const f of ["index.html", "prove/index.html"]) await writeFile(out + f, (await readFile(out + f, "utf8")).replaceAll("__VERSIONE__", versione));
 await writeFile(out + "commit.txt", process.env.GITHUB_SHA || "locale");

@@ -1,12 +1,24 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { createRequire } from "node:module";
-import { cvPronto, trovaFoglio, raddrizza, altoContrasto } from "../src/lib/immagini.js"; import { errori } from "../src/lib/confronto.js";
+import { cvPronto, quadrilateri, raddrizza, altoContrasto } from "../src/lib/immagini.js"; import { errori } from "../src/lib/confronto.js";
+import { cercaFoglio, vediFoglio, proporzione } from "../src/lib/foglio.js"; import { creaRete } from "../src/lib/rete-foglio.js"; import { readFileSync } from "node:fs";
+const rete = creaRete(new Uint8Array(readFileSync("node_modules/scanic-ml/dist/doccornernet_lean.bin")));
 const cv = createRequire(import.meta.url)("@techstark/opencv-js"); await cvPronto(cv);
 // foglio inclinato con ombra diagonale, una parola di blocchetti e un puntino accanto
 const W = 900, H = 1200, Q = [[120, 100], [800, 160], [770, 1100], [90, 1040]];
 const dentro = (x, y) => Q.every((a, i) => { const b = Q[(i + 1) % 4]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0; });
 const img = new Uint8ClampedArray(W * H * 4);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, om = 1 - 0.5 * (x / W) * (y / H); let v = dentro(x, y) ? 235 * om : 55; if (y > 600 && y < 622 && x > 300 && x < 480 && x % 20 < 9) v = 40 * om; if (y > 618 && y < 622 && x > 485 && x < 489) v = 45 * om; img.set([v, v, v, 255], o); }
-test("trova i quattro angoli del foglio", () => { const p = trovaFoglio(cv, img, W, H); assert.ok(p); p.forEach((a, i) => assert.ok(Math.hypot(a.x - Q[i][0], a.y - Q[i][1]) < 14, JSON.stringify(p))); });
+const vicini = (p, Q, t) => p.forEach((a, i) => assert.ok(Math.hypot(a.x - Q[i][0], a.y - Q[i][1]) < t, JSON.stringify(p)));
+test("trova i quattro angoli del foglio", async () => { const r = await cercaFoglio(img, W, H, rete, null, quadrilateri(cv, img, W, H)); assert.ok(r); vicini(r.punti, Q, 8); vicini((await vediFoglio(img, W, H, rete)).punti, Q, 12); });
+test("un tavolo con bordi netti attorno non inganna: prende il foglio, non il tavolo", async () => {
+  const w = 480, h = 640, F = [[130, 150], [350, 140], [370, 470], [110, 480]], T = [[20, 60], [460, 40], [470, 600], [10, 610]], d = new Uint8ClampedArray(w * h * 4), in_ = (P, x, y) => P.every((a, i) => { const b = P[(i + 1) % 4]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0; });
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const g = ((x * 7 + y * 13) % 11) - 5; let c = in_(F, x, y) ? [232, 230, 226] : in_(T, x, y) ? [150, 104, 66] : [40, 42, 46]; if (in_(F, x, y) && y > 190 && y < 440 && x > 160 && x < 320 && y % 14 < 4 && x % 9 < 6) c = [60, 60, 66]; d.set([c[0] + g, c[1] + g, c[2] + g, 255], (y * w + x) * 4); }
+  const r = await cercaFoglio(d, w, h, rete, null, quadrilateri(cv, d, w, h)); vicini(r.punti, F, 5); vicini((await vediFoglio(d, w, h, rete)).punti, F, 6);
+});
+test("lo scatto resta sul rettangolo mostrato in anteprima", async () => { const g = [[200, 300], [500, 300], [500, 700], [200, 700]].map(([x, y]) => ({ x, y })), r = await cercaFoglio(img, W, H, rete, g, quadrilateri(cv, img, W, H)); r.punti.forEach((p, i) => assert.ok(Math.hypot(p.x - g[i].x, p.y - g[i].y) < 0.08 * Math.hypot(W, H))); });
+test("il foglio inclinato ritrova le proporzioni A4", () => {
+  const f = 640 * 0.74, a = 0.6, P = [[-1, -Math.SQRT2], [1, -Math.SQRT2], [1, Math.SQRT2], [-1, Math.SQRT2]].map(([x, y]) => { const z = 5 + y * Math.sin(a); return { x: 240 + (f * x) / z, y: 320 + (f * y * Math.cos(a)) / z }; }); assert.ok(Math.abs(proporzione(P, 480, 640) - Math.SQRT2) < 1e-6);
+});
 test("alto contrasto: carta bianca anche in ombra, il punto vicino al testo resta", () => {
   const r = raddrizza(cv, img, W, H, Q.map(([x, y]) => ({ x, y }))), g = altoContrasto(cv, r.data, r.width, r.height, 50);
   let neri = 0; for (let y = Math.round(r.height * 0.7); y < r.height * 0.97; y++) for (let x = Math.round(r.width * 0.5); x < r.width * 0.97; x++) if (g[y * r.width + x] < 250) neri++;
