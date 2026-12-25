@@ -2,16 +2,35 @@
 import { $, ui, nota, apri, chiudi } from "./ui.js";
 import { chiedi } from "./motori.js"; import { leggiVario, salvaVario } from "./archivio.js";
 import { porta, prodotto, IDENTITA } from "../lib/unione.js";
-let S, pezzi = [], on = false, occupato = false, url, urlDi;
+let S, pezzi = [], on = false, occupato = false, scorre = false, persi = 0, url, urlDi;
 const tieni = () => salvaVario("lungo", pezzi.length ? pezzi : undefined).catch(() => nota("Attenzione: i pezzi non si salvano, spazio finito"));
 function mostra() {
   if (!on) return; const n = pezzi.length, u = pezzi[n - 1];
-  $("#npag").textContent = n; $("#pila").style.visibility = n ? "" : "hidden"; $("#rifa").disabled = !n || occupato; $("#fine").disabled = !n || occupato;
+  $("#npag").textContent = n; $("#pila").style.visibility = n ? "" : "hidden"; $("#rifa").disabled = !n || occupato || scorre; $("#fine").disabled = !n || occupato || scorre; $("#scorri").textContent = scorre ? "Ferma" : "Scorri"; $("#scorri").disabled = occupato && !scorre;
   if (urlDi !== u?.blob) { URL.revokeObjectURL(url); urlDi = u?.blob; url = u ? URL.createObjectURL(u.blob) : ""; if (u) $("#pila img").src = url; }
   avviso();
 }
-function avviso() { if (on) $("#avv").textContent = occupato ? "Unisco, tieni il telefono" : pezzi.length ? "Finito? Tocca Fine. Se no, scendi un po' e scatta" : "Ci sta tutto? Uno scatto. Se no, parti dall'alto"; }
-function attivo(v) { on = v; $("#cam").classList.toggle("lungo", v); $("#lunghi").hidden = !v; urlDi = undefined; mostra(); }
+function avviso() { if (on) $("#avv").textContent = scorre ? (persi > 2 ? "Ho perso il segno: torna un po' su" : "Scendi piano. In fondo tocca Ferma") : occupato ? "Unisco, tieni il telefono" : pezzi.length ? "Finito? Tocca Fine. Se no, scendi un po' e scatta" : "Uno scatto se ci sta. Se no, dall'alto tocca Scorri"; }
+function attivo(v) { on = v; if (!v) scorre = false; $("#cam").classList.toggle("lungo", v); $("#lunghi").hidden = !v; urlDi = undefined; mostra(); }
+/** Una presa durante lo scorrimento: entra solo se combacia di sicuro ed è avanti almeno di `passo`. */
+async function presa(passo) {
+  const v = S.video(); if (!v.videoWidth) return;
+  const c = S.fotogramma(v), b = await createImageBitmap(c); c.width = c.height = 0;
+  const u = pezzi[pezzi.length - 1], r = await chiedi("img", "pezzo", [b, u ? [u.blob] : [], passo, true], [b]);
+  if (!on || ui.qui !== "cam") return;
+  persi = u && !r.sicuro ? persi + 1 : 0;
+  if (!r.blob) return;
+  pezzi.push({ blob: r.blob, w: r.w, h: r.h, con: pezzi.length - 1, T: r.T, H: u ? prodotto(u.H, r.T) : IDENTITA }); await tieni(); navigator.vibrate?.(15);
+}
+async function scorri() {
+  if (scorre) { scorre = false; return; }
+  if (occupato || !S.video().videoWidth) return; scorre = occupato = true; persi = 0; mostra();
+  try {
+    while (scorre && on && ui.qui === "cam" && pezzi.length < 20) { await presa(0.3); mostra(); await new Promise((f) => setTimeout(f, 120)); }
+    if (on && ui.qui === "cam") { if (pezzi.length < 20) await presa(0.06); else nota("20 pezzi è il massimo per un documento: tocca Fine"); } // l'ultima presa raccoglie il fondo
+  } catch (e) { nota("Scorrimento fermato: " + e.message); }
+  finally { scorre = occupato = false; mostra(); }
+}
 async function scatta() {
   const v = S.video(); if (occupato || !v.videoWidth) return; occupato = true; mostra();
   try {
@@ -78,6 +97,6 @@ export const Lungo = {
   correggi() { const u = pezzi[pezzi.length - 1]; if (!u || occupato) return; if (pezzi.length < 2) return nota("Con un pezzo solo non c'è niente da allineare"); apriAllinea(u, true); },
   async avvia(scanner) {
     S = scanner; lega(); pezzi = (await leggiVario("lungo").catch(() => 0)) || [];
-    $("#rifa").onclick = rifai; $("#fine").onclick = fine;
+    $("#scorri").onclick = scorri; $("#rifa").onclick = rifai; $("#fine").onclick = fine;
   },
 };

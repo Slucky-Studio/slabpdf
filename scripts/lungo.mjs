@@ -39,6 +39,14 @@ try {
   await pg.click("#scatto"); await libero(); await pg.click("#fine"); await pg.waitForFunction(() => __slab.ui.qui === "rev" && document.querySelector("#dopo").height > 800); await pg.waitForTimeout(800); await scatto("una-foto");
   const uno = await pg.evaluate(() => [document.querySelector("#dopo").width, document.querySelector("#dopo").height]); assert.ok(uno[1] / uno[0] > 5 && uno[1] / uno[0] < 6.6, "tavolo non tolto: " + uno); ok("una foto sola: resta solo lo scontrino " + uno.join("x"));
   await pg.evaluate(() => (self.__intero = false)); assert.equal(await salva("Una foto"), 1);
+  // scorrimento continuo: la fotocamera scende da sola mentre l'app prende le foto
+  await pg.evaluate(() => __slab.ui.vai("home")); await pg.click("#home [data-vai=cam]"); await pg.waitForFunction(() => document.querySelector("#video").videoWidth > 0); await pg.click('.modo button:has-text("Lungo")'); await vai(0);
+  await pg.click("#scorri"); await pg.waitForFunction(() => Number(document.querySelector("#npag").textContent) >= 1); await scatto("scorre");
+  for (let y = 0; y <= 3750; y += 75) { await pg.evaluate((y) => (self.__y = y), y); await pg.waitForTimeout(350); }
+  await pg.waitForTimeout(2500); await pg.click("#scorri"); await libero(); const presi = Number(await n()); assert.ok(presi >= 4, "pezzi " + presi);
+  await pg.click("#fine"); await pg.waitForFunction(() => __slab.ui.qui === "rev" && document.querySelector("#dopo").height > 1500); await pg.waitForTimeout(2500);
+  const sc = await pg.evaluate(() => [document.querySelector("#dopo").width, document.querySelector("#dopo").height]); assert.ok(sc[1] / sc[0] > 5, "incompleto: " + sc); ok(`scorrimento continuo: ${presi} pezzi, pagina ${sc.join("x")}`);
+  assert.equal(await salva("Scorso"), 1); { const t = (await testo()).t.join("\n"), visti = Array.from({ length: 92 }, (_, i) => (i * 7919 + 13) % 9973).filter((c) => t.includes(String(c))).length; assert.ok(visti > 70 && /482/.test(t), "letti " + visti); ok("scorrimento: codici letti " + visti + " su 92"); }
   // altra volta: stessa scansione divisa in A4
   await pg.evaluate(() => __slab.ui.vai("home")); await pg.click("#home [data-vai=cam]"); await pg.waitForFunction(() => document.querySelector("#video").videoWidth > 0); await pg.click('.modo button:has-text("Lungo")');
   for (const y of [0, 950, 1900]) { await vai(y); await pg.click("#scatto"); await libero(); }

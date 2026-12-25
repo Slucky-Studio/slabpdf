@@ -74,9 +74,9 @@ servi({
     const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(o, W, H), 0, 0); return { blob: await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }) };
   },
   /** Un pezzo di documento lungo: lo salva ridotto e cerca dove va rispetto ai precedenti (dall'ultimo in giù). */
-  async pezzo(b, prima) {
+  async pezzo(b, prima, passo = 0.06, soloSicuro = false) {
     const k = Math.min(1, 2200 / Math.max(b.width, b.height)), w = Math.round(b.width * k), h = Math.round(b.height * k), c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
-    x.drawImage(b, 0, 0, w, h); b.close(); const d = x.getImageData(0, 0, w, h), blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+    x.drawImage(b, 0, 0, w, h); b.close(); const d = x.getImageData(0, 0, w, h);
     let meglio = null; const mio = prima.length && tratti(cv, d.data, w, h);
     for (let i = prima.length - 1; i >= 0 && i >= prima.length - 6; i--) {
       const p = await createImageBitmap(prima[i]), q = daBitmap(p), r = allinea(cv, mio, tratti(cv, q.data, q.width, q.height));
@@ -84,7 +84,9 @@ servi({
       if (meglio?.sicuro) break;
     }
     // quasi fermo sul pezzo precedente: non aggiunge niente
-    const fermo = meglio?.sicuro && Math.hypot(meglio.dx, meglio.dy) < 0.06;
+    const fermo = meglio?.sicuro && Math.hypot(meglio.dx, meglio.dy) < passo, perso = !!prima.length && !meglio?.sicuro;
+    // durante lo scorrimento le prese da scartare sono tante: non vale la pena comprimerle
+    const blob = soloSicuro && (fermo || perso) ? null : await c.convertToBlob({ type: "image/jpeg", quality: 0.92 }); c.width = c.height = 0;
     return { blob, w, h, T: meglio?.H || null, con: meglio?.con ?? prima.length - 1, sicuro: !prima.length || !!meglio?.sicuro, fermo };
   },
   /** Fonde i pezzi e prova a togliere il tavolo. Il risultato è una pagina come le altre: i bordi si possono rifare. */
