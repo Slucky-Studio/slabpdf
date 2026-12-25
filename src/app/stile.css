@@ -200,3 +200,15 @@ html,body{position:fixed;inset:0;width:100%;height:auto}
 :root[data-modo=scuro] .inc,:root[data-modo=scuro] .cerca,:root[data-modo=scuro] .scrivi,:root[data-modo=scuro] .modi{background:rgba(0,0,0,.22)!important}:root[data-modo=scuro] :is(.doc,.voce,.sw,.cat button).pigiato{background:rgba(255,255,255,.06)}
 :root[data-modo=scuro] #barra [aria-current=page]{background:rgba(0,0,0,.25)}:root[data-modo=scuro] .velo{background:rgba(0,0,0,.6)}:root[data-modo=scuro] #nota{box-shadow:0 8px 20px rgba(0,0,0,.5)}:root[data-modo=scuro] #nota button{color:#0b5cb0}
 :root[data-modo=scuro] :is(.pgg button,.mini){color:#0d0f14}:root[data-modo=scuro] .sw i{background:rgba(0,0,0,.25)}:root[data-modo=scuro] .sw[aria-checked=true] i{background:var(--ver)}
+
+/* ===== barra: un solo risalto che scorre col dito ===== */
+#pillola{position:absolute;z-index:0;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/4);border-radius:24px;background:rgba(var(--omb),.06);box-shadow:inset 1.5px 1.5px 3px rgba(var(--omb),.42),inset -1px -1px 1px var(--hi);pointer-events:none;will-change:transform}
+#pillola.anima{transition:transform .18s cubic-bezier(.2,.8,.3,1)}
+#barra button{position:relative;z-index:1;transition:color .1s}
+#barra [aria-current=page],:root[data-modo=scuro] #barra [aria-current=page]{background:none;box-shadow:none}
+:root[data-modo=scuro] #pillola{background:rgba(0,0,0,.25)}
+/* ===== fluidità: chi si muove ha un suo livello, così non ridisegna le ombre a ogni fotogramma ===== */
+.s.trascina,.s.assesta,.fogliob.trascina,.fogliob.assesta{will-change:transform}
+.fogliob::before{content:"";display:block;width:40px;height:5px;border-radius:3px;margin:0 auto 6px;background:rgba(var(--rig),.3)}
+.fogliob.on.trascina{transition:none!important}.fogliob.on.assesta{transition:transform .18s ease-out!important}
+#velo.assesta{transition:opacity .18s}

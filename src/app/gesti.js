@@ -7,8 +7,12 @@ document.addEventListener('pointermove',e=>{if(b&&Math.hypot(e.clientX-x,e.clien
    Quattro pagine principali: solo dalla barra in basso o dai bordi, per passare a quella accanto. */
 export function scorri(ui) {
   const app = document.querySelector("#app"), SCHEDE = ["home", "str", "sal", "imp"], el = (i) => document.getElementById(i), BORDO = 24;
+  const barra = el("barra"), pillola = document.createElement("i"); pillola.id = "pillola"; barra.prepend(pillola);
+  /** `pos` = posizione fra le quattro pagine (anche a metà). Colore e risalto cambiano già a metà strada. */
+  const indica = (pos, anima) => { pillola.classList.toggle("anima", !!anima); pillola.style.transform = `translateX(${pos * 100}%)`; const q = SCHEDE[Math.round(pos)]; barra.querySelectorAll("button").forEach((b) => (b.dataset.vai === q ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"))); };
+  ui.indica = (id) => { const i = SCHEDE.indexOf(id); if (i >= 0) indica(i, true); };
   let x0, y0, t0, st = 0, cur, pre, W, scheda, verso;
-  const pulisci = () => { for (const s of [cur, pre]) if (s) { s.classList.remove("trascina", "assesta"); s.style.transform = s.style.zIndex = ""; } };
+  const pulisci = () => { for (const s of [cur, pre]) if (s) { s.classList.remove("trascina", "assesta"); s.style.transform = s.style.zIndex = s.style.transitionDuration = ""; } };
   app.addEventListener("touchstart", (e) => {
     if (st === 3) return; st = 0; if (e.touches.length > 1 || document.querySelector(".fogliob.on")) return;
     const t = e.target; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; W = app.clientWidth; scheda = SCHEDE.includes(ui.qui);
@@ -25,16 +29,59 @@ export function scorri(ui) {
       st = 2; cur = el(ui.qui); pre = el(dove); cur.classList.add("trascina"); pre.classList.add("trascina");
       if (!scheda) { cur.style.zIndex = 14; if (!SCHEDE.includes(pre.id)) pre.style.zIndex = 13; else el("barra").hidden = el("luce").hidden = false; }
     }
-    e.preventDefault(); const d = verso * Math.max(0, verso * dx - 10); cur.style.transform = `translateX(${d}px)`; pre.style.transform = `translateX(${scheda ? d - verso * W : 0}px)`;
+    e.preventDefault(); const d = verso * Math.max(0, verso * dx - 10); if (scheda) indica(SCHEDE.indexOf(ui.qui) - d / W); cur.style.transform = `translateX(${d}px)`; pre.style.transform = `translateX(${scheda ? d - verso * W : 0}px)`;
   }, { passive: false });
   const fine = (e) => {
     if (st !== 2) { if (st !== 3) st = 0; return; } st = 3;
     const d = verso * ((e.changedTouches[0]?.clientX ?? x0) - x0), ok = e.type === "touchend" && (d > W * 0.33 || (d > 40 && d / (performance.now() - t0) > 0.4)), qua = ui.qui, c = cur, p = pre;
     for (const s of [c, p]) { s.classList.remove("trascina"); s.classList.add("assesta"); } c.getBoundingClientRect();
+    if (scheda) indica(SCHEDE.indexOf(ok ? p.id : qua), true);
+    // il tempo di assestamento segue la distanza che resta: un gesto quasi finito si chiude subito
+    const ms = Math.round(Math.max(90, Math.min(200, ((ok ? W - d : Math.max(0, d)) / W) * 260))); c.style.transitionDuration = p.style.transitionDuration = ms + "ms";
     c.style.transform = `translateX(${ok ? verso * W : 0}px)`; p.style.transform = `translateX(${scheda && !ok ? -verso * W : 0}px)`;
     setTimeout(() => {
       if (ok) { const dove = scheda ? p.id : ui.via.pop() || "home", y = p.scrollTop; c.style.transition = p.style.transition = "none"; pulisci(); ui.vai(dove, 1); p.scrollTop = y; requestAnimationFrame(() => requestAnimationFrame(() => (c.style.transition = p.style.transition = ""))); }
       else { pulisci(); ui.vai(qua, 2); } st = 0;
+    }, ms + 10);
+  };
+  app.addEventListener("touchend", fine); app.addEventListener("touchcancel", fine);
+}
+/* ---- tirare giù per chiudere ----
+   I fogli in basso si chiudono trascinandoli; le pagine del documento e degli strumenti tornano indietro. */
+export function tiraGiu(ui, chiudi) {
+  const app = document.querySelector("#app"), PAGINE = ["ed", "tool"], el = (i) => document.getElementById(i);
+  let st = 0, x0, y0, d, cosa, pre, foglio, storia;
+  app.addEventListener("touchstart", (e) => {
+    if (st === 3) return; st = 0; if (e.touches.length > 1) return; const t = e.target;
+    foglio = !!t.closest("#fb.on"); if (!foglio && document.querySelector(".fogliob.on")) return;
+    cosa = foglio ? el("fb") : PAGINE.includes(ui.qui) ? t.closest("#" + ui.qui) : null; if (!cosa || cosa.scrollTop > 0) return;
+    if (t.closest("input[type=range],[data-ord],#otto,.pgg,.zoomato,.attivo,[contenteditable]")) return;
+    for (let n = t; n && n !== cosa; n = n.parentElement) if (n.scrollTop > 0) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; storia = []; st = 1;
+  }, { passive: true });
+  app.addEventListener("touchmove", (e) => {
+    if (!st || st === 3) return; const x = e.touches[0].clientX, y = e.touches[0].clientY, dx = x - x0, dy = y - y0;
+    if (st === 1) {
+      if (dy <= 0 || Math.abs(dx) > dy) { if (Math.hypot(dx, dy) > 6) st = 0; return; }
+      e.preventDefault(); if (dy < 8) return; st = 2; // fermato subito, prima che iOS faccia rimbalzare la pagina
+      cosa.classList.add("trascina");
+      if (!foglio) { pre = el(ui.via[ui.via.length - 1] || "home"); pre.classList.add("trascina"); cosa.style.zIndex = 14; if (!["home", "str", "sal", "imp"].includes(pre.id)) pre.style.zIndex = 13; else el("barra").hidden = el("luce").hidden = false; }
+    }
+    e.preventDefault(); d = Math.max(0, dy - 8); storia.push([performance.now(), d]); if (storia.length > 4) storia.shift();
+    cosa.style.transform = `translateY(${d}px)`; if (foglio) el("velo").style.opacity = Math.max(0, 1 - d / cosa.offsetHeight);
+  }, { passive: false });
+  const fine = (e) => {
+    if (st !== 2) { if (st !== 3) st = 0; return; } st = 3;
+    const [t1, d1] = storia[0] || [0, 0], v = (d - d1) / Math.max(16, performance.now() - t1), alto = foglio ? cosa.offsetHeight : app.clientHeight, ok = e.type === "touchend" && v > -0.2 && (d > Math.min(140, alto * 0.3) || (d > 30 && v > 0.45));
+    const c = cosa, p = foglio ? null : pre, velo = el("velo"), fg = foglio, qua = ui.qui;
+    c.classList.remove("trascina"); c.classList.add("assesta"); velo.classList.add("assesta"); c.getBoundingClientRect();
+    c.style.transform = `translateY(${ok ? alto + (fg ? 20 : 0) : 0}px)`; if (fg) velo.style.opacity = ok ? 0 : 1;
+    setTimeout(() => {
+      const pulisci = () => { for (const s of [c, p]) if (s) { s.classList.remove("trascina", "assesta"); s.style.transform = s.style.zIndex = ""; } velo.classList.remove("assesta"); velo.style.opacity = ""; };
+      if (fg) { if (ok) chiudi(); pulisci(); }
+      else if (ok) { const dove = ui.via.pop() || "home", y = p.scrollTop; c.style.transition = p.style.transition = "none"; pulisci(); ui.vai(dove, 1); p.scrollTop = y; requestAnimationFrame(() => requestAnimationFrame(() => (c.style.transition = p.style.transition = ""))); }
+      else { pulisci(); ui.vai(qua, 2); }
+      st = 0;
     }, 190);
   };
   app.addEventListener("touchend", fine); app.addEventListener("touchcancel", fine);

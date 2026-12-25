@@ -19,7 +19,7 @@ export const ui = { qui: "home", via: [], entra, esce,
     const prima = ui.qui; if (!torna && id !== prima) ui.via.push(prima); if (SCHEDE.includes(id)) ui.via = []; ui.qui = id;
     $$(".s").forEach((s) => s.classList.toggle("on", s.id === id)); if (!torna) $("#" + id).scrollTop = 0;
     const pieno = !SCHEDE.includes(id); $("#barra").hidden = $("#luce").hidden = pieno; $("#nota").classList.remove("on");
-    $$("#barra button").forEach((b) => (b.dataset.vai === id ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    ui.indica?.(id);
     if (prima !== id) { esce[prima]?.(id); entra[id]?.(torna); }
   },
   indietro() { ui.vai(ui.via.pop() || "home", 1); } };

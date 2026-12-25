@@ -1,5 +1,5 @@
 import { $, $$, ui, u, ic, esc, mem, nota, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
-import * as AR from "./archivio.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, righe } from "./gesti.js";
+import * as AR from "./archivio.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
 import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js";
 /* ---- documenti ---- */
 const A = { docs: [], cart: [] }, cop = new Map();
@@ -110,7 +110,7 @@ let nuovo; const pronta = (r) => { nuovo = r.waiting; if (nuovo && navigator.ser
 $("#agg").onclick = async () => { if (nuovo) return nuovo.postMessage("attiva"); const r = await navigator.serviceWorker?.getRegistration(); if (!r) return nota("Aggiornamenti non disponibili qui"); try { await r.update(); if (!r.installing && !r.waiting) nota("Hai già l'ultima versione"); else nota("Scarico la nuova versione"); } catch { nota("Serve la rete per controllare"); } };
 async function lavoratore() { if (!("serviceWorker" in navigator)) return; let ric = !navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (ric) { ric = false; rete(true); return; } if (nuovo) location.reload(); }); const r = await navigator.serviceWorker.register("sw.js"); if (r.waiting) pronta(r); r.addEventListener("updatefound", () => { const w = r.installing; w?.addEventListener("statechange", () => { if (w.state === "installed") pronta(r); }); }); if (navigator.serviceWorker.controller) setTimeout(() => rete(true), 2500); }
 /* ---- tocchi comuni ---- */
-$("#velo").onclick = chiudi; tieniFermo(); scorri(ui);
+$("#velo").onclick = chiudi; tieniFermo(); scorri(ui); tiraGiu(ui, chiudi); ui.indica(ui.qui);
 let preso, meta;
 righe({
   rinomina: (k) => (k[0] === "d" ? rinominaDoc(A.docs.find((d) => d.id === k.slice(2)), true) : rinominaCartella(k.slice(2))),
