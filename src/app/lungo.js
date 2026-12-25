@@ -103,7 +103,7 @@ function lega() {
 }
 export const Lungo = {
   mostra, avviso, attivo, scatta,
-  correggi() { const u = pezzi[pezzi.length - 1]; if (!u || occupato) return; if (pezzi.length < 2) return nota("Con un pezzo solo non c'è niente da allineare"); apriAllinea(u, true); },
+  correggi() { const u = pezzi[pezzi.length - 1]; if (!u || occupato) return; if (pezzi.length < 2) return rifai(); apriAllinea(u, true); },
   async avvia(scanner) {
     S = scanner; lega(); pezzi = (await leggiVario("lungo").catch(() => 0)) || [];
     $("#scorri").onclick = scorri; $("#rifa").onclick = rifai; $("#fine").onclick = fine;

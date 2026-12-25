@@ -20,6 +20,7 @@ try {
   await pg.click("#home [data-vai=cam]"); await pg.waitForFunction(() => document.querySelector("#video").videoWidth > 0); await pg.click('.modo button:has-text("Lungo")'); await scatto("vuoto");
   { const b = (q) => pg.locator(q).boundingBox(), v = await b("#cam .vista"), l = await b("#lunghi"), o = await b("#scatto"); assert.ok(v.y + v.height <= l.y && l.y + l.height + 8 <= o.y, JSON.stringify([v, l, o])); ok("i tre tasti non toccano lo scatto"); }
   await pg.click("#scatto"); await libero(); assert.equal(await n(), "1"); ok("primo pezzo");
+  await pg.click("#pila"); assert.equal(await n(), "0"); await pg.click("#nota button"); assert.equal(await n(), "1"); ok("con un pezzo solo la miniatura lo toglie, e si annulla");
   await pg.click("#scatto"); await pg.waitForFunction(() => /stesso punto/.test(document.querySelector("#nota").textContent)); assert.equal(await n(), "1"); ok("lo scatto ripetuto non entra");
   for (const [i, y] of [950, 1900, 2850].entries()) { await vai(y); await pg.click("#scatto"); await libero(); assert.equal(await pg.evaluate(() => __slab.ui.qui), "cam", "chiede di allineare a mano al pezzo " + (i + 2)); assert.equal(await n(), String(i + 2)); }
   await scatto("quattro-pezzi"); ok("quattro pezzi uniti da soli");
