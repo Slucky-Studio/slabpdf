@@ -49,6 +49,19 @@ async function segui(io, v) {
     await new Promise((r) => setTimeout(r, 40));
   }
 }
+/** Il foglio appena preso si stacca dall'anteprima e vola nella pila in basso a sinistra. */
+function volo(m, guida) {
+  const cam = $("#cam").getBoundingClientRect(), v = $("#video").getBoundingClientRect(), pila = $("#pila").getBoundingClientRect(), k = Math.min(v.width / m.width, v.height / m.height);
+  const p = guida || [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], lim = (z) => Math.min(1, Math.max(0, z)), xs = p.map((q) => lim(q.x)), ys = p.map((q) => lim(q.y));
+  const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y; if (!w || !h || !pila.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const c = document.createElement("canvas"); c.className = "volo"; c.width = w * m.width; c.height = h * m.height; c.getContext("2d").drawImage(m, x * m.width, y * m.height, c.width, c.height, 0, 0, c.width, c.height);
+  const l = v.left - cam.left + (v.width - m.width * k) / 2 + x * m.width * k, t = v.top - cam.top + (v.height - m.height * k) / 2 + y * m.height * k, lw = c.width * k, lh = c.height * k;
+  Object.assign(c.style, { left: l + "px", top: t + "px", width: lw + "px", height: lh + "px", clipPath: `polygon(${p.map((q) => `${((lim(q.x) - x) / w) * 100}% ${((lim(q.y) - y) / h) * 100}%`).join(",")})` });
+  $("#cam").append(c);
+  const dx = pila.left - cam.left + pila.width / 2 - (l + lw / 2), dy = pila.top - cam.top + pila.height / 2 - (t + lh / 2), fine = Math.min(pila.width / lw, pila.height / lh);
+  const a = c.animate([{ transform: "none", opacity: 1 }, { transform: "scale(1.04)", opacity: 1, offset: 0.18 }, { transform: `translate(${dx}px,${dy}px) scale(${fine})`, opacity: 0.85 }], { duration: 480, easing: "cubic-bezier(.45,0,.2,1)", fill: "forwards" });
+  a.onfinish = () => { c.remove(); $("#pila").animate([{ transform: "scale(1.22)" }, { transform: "none" }], { duration: 220, easing: "ease-out" }); };
+}
 // La miniatura compare subito; il ritaglio arriva dopo e prende il suo posto.
 async function scatta() {
   const v = $("#video"); if (occupato || !v.videoWidth) return; occupato = true; const guida = visto && performance.now() - visto.t < 700 ? visto.p : null, vecchia = sost; sost = null; let p, fine;
@@ -59,7 +72,7 @@ async function scatta() {
     const mini = await new Promise((ok) => m.toBlob(ok, "image/jpeg", 0.7)), dove = pagine.indexOf(vecchia);
     p = { attesa: true, mini, blob: null, filtro: vecchia?.filtro || filtro, forza: 50, giro: 0 };
     if (dove >= 0) { pagine[dove] = p; ora = dove; } else { pagine.push(p); ora = pagine.length - 1; }
-    conta(); if (vecchia && dove >= 0) ui.vai("rev");
+    conta(); if (vecchia && dove >= 0) ui.vai("rev"); else volo(m, guida);
     const b = await createImageBitmap(c); c.width = c.height = 0;
     const r = await chiedi("img", "prendi", [b, guida], [b]); Object.assign(p, { blob: r.blob, orig: r.orig, punti: r.punti }); delete p.attesa; delete p.mini; await bozza();
     if (!r.trovato) nota("Foglio non trovato: ho tenuto la foto intera. Sistema i bordi nella revisione");
@@ -114,7 +127,7 @@ const STR = {
   bordi: ["Bordi", "forbici", () => ui.vai("bor")],
   ruota: ["Ruota", "ruota", () => { const p = pagine[ora]; p.giro = (p.giro + 90) % 360; bozza(); mostra(); }],
   elimina: ["Elimina", "cestino", chiediElimina],
-  riscatta: ["Rifai foto", "scan", () => { sost = pagine[ora]; vaiCam(); }],
+  riscatta: ["Rifai foto", "rifoto", () => { sost = pagine[ora]; vaiCam(); }],
   gomma: ["Gomma", "gomma", () => ui.vai("gom")],
   pulisci: ["Pulisci", "pulisci", () => lavora("pulisci", "img", "pulisci", "Pulisco la pagina", "Pagina pulita")],
   firma: ["Firma", "firma", () => ui.vai("posa")],

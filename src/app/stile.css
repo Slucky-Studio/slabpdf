@@ -132,7 +132,8 @@ body,#app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}i
 .foglio .gira{position:absolute;inset:0;transition:transform .35s cubic-bezier(.2,.8,.3,1)}
 .foglio .lato{position:absolute;inset:0;overflow:hidden;border-radius:6px;background:#fff}.foglio .lato.pr{background:#d9d4ca}
 .giu [aria-pressed=true],.su>[aria-pressed=true]{background:#fff;color:#0d0f14}button:disabled{opacity:.4}.vuoto{margin:0}
-#lampada{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,rgba(255,246,220,.5),transparent 65%);opacity:0;transition:.25s;pointer-events:none}#lampada.on{opacity:1}#lampo2{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3}
+#lampada{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,rgba(255,246,220,.5),transparent 65%);opacity:0;transition:.25s;pointer-events:none}#lampada.on{opacity:1}.volo{position:absolute;z-index:4;pointer-events:none;will-change:transform}
+#lampo2{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3}
 .tremo .ic{animation:tr .28s infinite alternate}@keyframes tr{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
 /* ---- pressione: classe messa da comune.js, così si vede anche con un tocco veloce ---- */
 button{touch-action:manipulation}button .ic,button .disco,button.lastra,button.tondo,.segm button,.filtri button,.pieno,#barra button>svg{transition:transform .16s ease-out}.pigiato,.pigiato *{transition:none!important}
