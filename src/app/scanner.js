@@ -89,7 +89,7 @@ async function mostra() {
   try {
     let c;
     if (p.attesa) { const m = await createImageBitmap(p.mini); c = document.createElement("canvas"); disegna(c, m, 0); m.close(); } else c = await componi(p, 1800);
-    if (io !== giroN) return; const d = $("#dopo"); d.width = c.width; d.height = c.height; d.getContext("2d").drawImage(c, 0, 0); c.width = c.height = 0;
+    if (io !== giroN) return; const d = $("#dopo"); d.width = c.width; d.height = c.height; d.getContext("2d").drawImage(c, 0, 0); c.width = c.height = 0; d.dataset.pagina = ora;
     const R = $("#fg").getBoundingClientRect(), k = Math.min(($("#rev").clientWidth - 40) / d.width, R.height / d.height); $("#quadro").style.width = d.width * k + "px"; $("#quadro").style.height = d.height * k + "px";
   } catch (e) { nota("Non riesco a mostrare la pagina: " + e.message); }
 }
