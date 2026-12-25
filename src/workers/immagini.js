@@ -5,8 +5,9 @@ import { creaRete } from "../lib/rete-foglio.js";
 import { tratti, allinea, telaUnita, nuovaTela, stendi, sbianca, prodotto, IDENTITA } from "../lib/unione.js";
 import { area } from "../lib/foglio.js";
 import { cartaChiara } from "../lib/carta.js";
+import { sagoma, striscia, dettagli, nuovoPercorso, segui, chiavi, cuci, LT } from "../lib/striscia.js";
 import { scala, lunga, misura, tagliA4 } from "../lib/misure.js";
-let cv, dritta, rete;
+let cv, dritta, rete, percorso;
 const ms = () => performance.now();
 const daBitmap = (b, massimo = Infinity) => {
   const k = massimo === Infinity ? 1 : scala(b.width, b.height, massimo), w = Math.round(b.width * k), h = Math.round(b.height * k);
@@ -74,7 +75,7 @@ servi({
     const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(o, W, H), 0, 0); return { blob: await c.convertToBlob({ type: "image/jpeg", quality: 0.93 }) };
   },
   /** Un pezzo di documento lungo: lo salva ridotto e cerca dove va rispetto ai precedenti (dall'ultimo in giù). */
-  async pezzo(b, prima, passo = 0.06, soloSicuro = false) {
+  async pezzo(b, prima) {
     const k = Math.min(1, 2200 / Math.max(b.width, b.height)), w = Math.round(b.width * k), h = Math.round(b.height * k), c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
     x.drawImage(b, 0, 0, w, h); b.close(); const d = x.getImageData(0, 0, w, h);
     let meglio = null; const mio = prima.length && tratti(cv, d.data, w, h);
@@ -84,10 +85,25 @@ servi({
       if (meglio?.sicuro) break;
     }
     // quasi fermo sul pezzo precedente: non aggiunge niente
-    const fermo = meglio?.sicuro && Math.hypot(meglio.dx, meglio.dy) < passo, perso = !!prima.length && !meglio?.sicuro;
-    // durante lo scorrimento le prese da scartare sono tante: non vale la pena comprimerle
-    const blob = soloSicuro && (fermo || perso) ? null : await c.convertToBlob({ type: "image/jpeg", quality: 0.92 }); c.width = c.height = 0;
+    // quasi fermo sul pezzo precedente: non aggiunge niente
+    const fermo = meglio?.sicuro && Math.hypot(meglio.dx, meglio.dy) < 0.06, blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.92 }); c.width = c.height = 0;
     return { blob, w, h, T: meglio?.H || null, con: meglio?.con ?? prima.length - 1, sicuro: !prima.length || !!meglio?.sicuro, fermo };
+  },
+  /* ---- scontrino ripreso scorrendo: si segue mentre si registra, si cuce alla fine ---- */
+  async scorriInizia() { percorso = nuovoPercorso(); },
+  /** Un fotogramma ridotto (largo 360). Falso se la carta non si vede: quel fotogramma non serve. */
+  async scorriFoto(b) {
+    const d = daBitmap(b), s = sagoma(cv, d.data, d.width, d.height); if (!s) return false;
+    segui(cv, percorso, dettagli(cv, striscia(cv, d.data, d.width, d.height, s, LT))); return true;
+  },
+  async scorriChiavi() { return { k: chiavi(percorso), incerti: percorso.incerti, n: percorso.pos.length }; },
+  /** `foto`: i fotogrammi interi, solo quelli scelti da scorriChiavi (nello stesso ordine). */
+  async scorriCuci(foto, k) {
+    let W = 0;
+    const r = await cuci(cv, k, percorso.pos, async (n) => { const d = daBitmap(await createImageBitmap(foto[k.indexOf(n)])), s = sagoma(cv, d.data, d.width, d.height); if (!s) throw new Error("un fotogramma non si legge"); W ||= Math.min(1000, Math.round(s.largo)); return striscia(cv, d.data, d.width, d.height, s, W); });
+    percorso = null;
+    const c = new OffscreenCanvas(r.w, r.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.data), r.w, r.h), 0, 0); const blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.92 }); c.width = c.height = 0;
+    return { orig: blob, blob, punti: INTERA, trovato: true, w: r.w, h: r.h };
   },
   /** Fonde i pezzi e prova a togliere il tavolo. Il risultato è una pagina come le altre: i bordi si possono rifare. */
   async unisci(pezzi) {

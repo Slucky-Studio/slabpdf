@@ -2,33 +2,42 @@
 import { $, ui, nota, apri, chiudi } from "./ui.js";
 import { chiedi } from "./motori.js"; import { leggiVario, salvaVario } from "./archivio.js";
 import { porta, prodotto, IDENTITA } from "../lib/unione.js";
-let S, pezzi = [], on = false, occupato = false, scorre = false, persi = 0, url, urlDi;
+let S, pezzi = [], on = false, occupato = false, scorre = false, url, urlDi;
 const tieni = () => salvaVario("lungo", pezzi.length ? pezzi : undefined).catch(() => nota("Attenzione: i pezzi non si salvano, spazio finito"));
 function mostra() {
   if (!on) return; const n = pezzi.length, u = pezzi[n - 1];
-  $("#npag").textContent = n; $("#pila").style.visibility = n ? "" : "hidden"; $("#rifa").disabled = !n || occupato || scorre; $("#fine").disabled = !n || occupato || scorre; $("#scorri").textContent = scorre ? "Ferma" : "Scorri"; $("#scorri").disabled = occupato && !scorre;
+  $("#npag").textContent = n; $("#pila").style.visibility = n ? "" : "hidden"; $("#rifa").disabled = !n || occupato || scorre; $("#fine").disabled = !n || occupato || scorre; $("#scorri").textContent = scorre ? "Ferma" : "Scorri"; $("#scorri").disabled = (occupato || n > 0) && !scorre;
   if (urlDi !== u?.blob) { URL.revokeObjectURL(url); urlDi = u?.blob; url = u ? URL.createObjectURL(u.blob) : ""; if (u) $("#pila img").src = url; }
   avviso();
 }
-function avviso() { if (on) $("#avv").textContent = scorre ? (persi > 2 ? "Ho perso il segno: torna un po' su" : "Scendi piano. In fondo tocca Ferma") : occupato ? "Unisco, tieni il telefono" : pezzi.length ? "Finito? Tocca Fine. Se no, scendi un po' e scatta" : "Uno scatto se ci sta. Se no, dall'alto tocca Scorri"; }
+function avviso() { if (on) $("#avv").textContent = scorre ? "Scendi piano fino in fondo, poi tocca Ferma" : occupato ? "Unisco, tieni il telefono" : pezzi.length ? "Finito? Tocca Fine. Se no, scendi un po' e scatta" : "Uno scatto se ci sta. Se no, dall'alto tocca Scorri"; }
 function attivo(v) { on = v; if (!v) scorre = false; $("#cam").classList.toggle("lungo", v); $("#lunghi").hidden = !v; urlDi = undefined; mostra(); }
-/** Una presa durante lo scorrimento: entra solo se combacia di sicuro ed è avanti almeno di `passo`. */
-async function presa(passo) {
-  const v = S.video(); if (!v.videoWidth) return;
-  const c = S.fotogramma(v), b = await createImageBitmap(c); c.width = c.height = 0;
-  const u = pezzi[pezzi.length - 1], r = await chiedi("img", "pezzo", [b, u ? [u.blob] : [], passo, true], [b]);
-  if (!on || ui.qui !== "cam") return;
-  persi = u && !r.sicuro ? persi + 1 : 0;
-  if (!r.blob) return;
-  pezzi.push({ blob: r.blob, w: r.w, h: r.h, con: pezzi.length - 1, T: r.T, H: u ? prodotto(u.H, r.T) : IDENTITA }); await tieni(); navigator.vibrate?.(15);
-}
+/* Scorri: registra i fotogrammi senza fermare chi scende (li segue in coda), alla fine cuce i migliori in una pagina. */
+const attendi = (ms) => new Promise((f) => setTimeout(f, ms));
+const inJpeg = (c) => new Promise((f, no) => c.toBlob((b) => (b ? f(b) : no(new Error("memoria esaurita"))), "image/jpeg", 0.9));
 async function scorri() {
   if (scorre) { scorre = false; return; }
-  if (occupato || !S.video().videoWidth) return; scorre = occupato = true; persi = 0; mostra();
+  const v = S.video(); if (occupato || !v.videoWidth) return; scorre = occupato = true; mostra();
+  const foto = []; let coda = Promise.resolve(), inviati = 0, fatti = 0, guasto;
+  const vivo = () => on && ui.qui === "cam", avanti = () => { const e = $("#scor"); if (e) e.textContent = `Controllo i fotogrammi: ${fatti} di ${inviati}`; };
   try {
-    while (scorre && on && ui.qui === "cam" && pezzi.length < 20) { await presa(0.3); mostra(); await new Promise((f) => setTimeout(f, 120)); }
-    if (on && ui.qui === "cam") { if (pezzi.length < 20) await presa(0.06); else nota("20 pezzi è il massimo per un documento: tocca Fine"); } // l'ultima presa raccoglie il fondo
-  } catch (e) { nota("Scorrimento fermato: " + e.message); }
+    await chiedi("img", "scorriInizia", []);
+    while (scorre && vivo() && inviati < 360) {
+      const c = S.fotogramma(v), p = document.createElement("canvas"); p.width = 360; p.height = Math.round((c.height * 360) / c.width); p.getContext("2d").drawImage(c, 0, 0, p.width, p.height);
+      const b = await createImageBitmap(p), intera = await inJpeg(c); c.width = c.height = p.width = p.height = 0; inviati++;
+      coda = coda.then(async () => { if (await chiedi("img", "scorriFoto", [b], [b])) foto.push(intera); fatti++; avanti(); }).catch((e) => { guasto = e; scorre = false; });
+      // se il telefono resta indietro si aspetta un po': la coda non deve crescere senza fine
+      while (scorre && inviati - fatti > 12) await attendi(50);
+      await attendi(110);
+    }
+    if (!vivo()) return;
+    scorre = false; mostra(); apri("Creo la pagina", '<div class="lastra campo"><b><span class="attesa"></span><span id="scor">Controllo i fotogrammi</span></b></div>'); avanti();
+    await coda; if (guasto) throw guasto;
+    if (foto.length < 5) throw new Error("non vedo i bordi dello scontrino. Tienili dentro l'inquadratura");
+    const { k, incerti, n } = await chiedi("img", "scorriChiavi", []); $("#scor").textContent = "Unisco";
+    const r = await chiedi("img", "scorriCuci", [k.map((i) => foto[i]), k]); chiudi(); await S.aggiungi(r);
+    if (incerti > n * 0.2) nota("In qualche punto non sono sicuro: controlla che non manchino righe");
+  } catch (e) { chiudi(); nota("Scorrimento non riuscito: " + e.message + ". Riprova."); }
   finally { scorre = occupato = false; mostra(); }
 }
 async function scatta() {
