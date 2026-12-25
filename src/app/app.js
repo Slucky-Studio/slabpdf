@@ -1,6 +1,6 @@
 import { $, $$, ui, u, ic, esc, mem, nota, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
-import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf, mostraTesto } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js"; import * as OCR from "./ocr.js"; import { piatto } from "../lib/lettura.js";
+import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf, mostraTesto } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js"; import * as OCR from "./ocr.js"; import { segna, collegaSegna, avviaSegna, riletto } from "./segna.js"; import { piatto } from "../lib/lettura.js";
 /* ---- documenti ---- */
 const A = { docs: [], cart: [] }, cop = new Map();
 const copertina = (d) => { if (!d.copertina) return ""; if (!cop.has(d.id)) cop.set(d.id, URL.createObjectURL(d.copertina)); return cop.get(d.id); };
@@ -47,7 +47,12 @@ const titolo = () => { $("#edt").innerHTML = esc(doc.n) + u("matita"); };
 $("#edt").onclick = () => rinominaDoc(doc);
 A.leggiTesto = (d, modo, avanza) => { let v = 1; const giro = () => { if (!v) return; const l = OCR.inCorso(d); if (l) avanza(l); setTimeout(giro, 300); }; giro(); return OCR.leggi(d, modo).finally(() => (v = 0)); };
 A.testoIntero = (r) => (r && r.t.join("").trim() ? r.t.map((x, i) => (r.t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") : "");
-A.riscritto = (d, blob) => { if (d === doc && file) file = new File([blob], nomeFile(d.n) + ".pdf", { type: "application/pdf" }); };
+A.riscritto = (d, blob) => { if (d === doc && file) file = new File([blob], nomeFile(d.n) + ".pdf", { type: "application/pdf" }); riletto(d).catch(() => {}); };
+/** Il file di un documento è cambiato (annotazioni): peso, copertina, elenco e lettore. */
+A.sostituisci = async (d, blob) => {
+  if (!A.docs.includes(d)) return; const r = await chiedi("pdf", "info", [blob]).catch(() => ({})); d.size = blob.size; if (r.copertina) d.copertina = r.copertina;
+  await AR.salvaDoc(d, blob); if (cop.has(d.id)) { URL.revokeObjectURL(cop.get(d.id)); cop.delete(d.id); } elenchi(); if (d === doc && ui.qui === "ed") mostraDoc();
+};
 /** Riga sotto il titolo: pagine, peso e a che punto è la lettura del testo. */
 function stato() {
   if (doc && pagine && ui.qui === "ed") { const l = OCR.inCorso(doc), r = OCR.testoDoc(doc); $("#eds").textContent = `${pag(pagine)}, ${peso(doc.size)}` + (l ? (l.i || l.n > 1 ? `. Leggo il testo: ${l.i + 1} di ${l.n}` : ". Leggo il testo") : !r || r.m === "pdf" ? "" : r.m === "errore" ? ". Testo non letto" : r.t.join("").trim() ? ". Testo riconosciuto" : ". Nessun testo trovato"); }
@@ -81,6 +86,10 @@ async function dipingi(el, io) {
 }
 let tocco = 0, tx, ty;
 $("#fogli").addEventListener("pointerup", (e) => { const p = e.target.closest(".pg"); if (!p) return; const t = performance.now(); if (t - tocco < 320 && Math.hypot(e.clientX - tx, e.clientY - ty) < 30) { tocco = 0; const r = p.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height; zoom = zoom === 1 ? 2.4 : 1; $("#ed").classList.toggle("zoomato", zoom > 1); $$("#fogli .pg").forEach((x) => (x.style.width = zoom * 100 + "%")); const q = p.getBoundingClientRect(); $("#ed").scrollTop += q.top + fy * q.height - e.clientY; $("#fogli").scrollLeft = zoom > 1 ? fx * q.width - $("#fogli").clientWidth / 2 : 0; $$("#fogli .pg").forEach((x) => { if (x.firstChild) dipingi(x, giroL); }); } else { tocco = t; tx = e.clientX; ty = e.clientY; } });
+A.paginaAperta = (d) => (d === doc ? A.ultimaPagina || 0 : 0);
+const paginaVista = () => { const m = $("#ed").getBoundingClientRect(), y = m.top + m.height / 2; return Math.max(0, $$("#fogli .pg").findIndex((p) => p.getBoundingClientRect().bottom > y)); };
+const segnaQui = (modo) => { if (!file) return nota("Aspetta che il documento si apra"); A.ultimaPagina = paginaVista(); segna(doc, modo); };
+A.segna = (d, modo) => { A.ultimaPagina = 0; segna(d, modo); }; A.apriDoc = (d) => apriDoc(d);
 const firmaQui = () => { if (!file) return nota("Aspetta che il documento si apra"); firmaPdf(doc, 0, (n) => { apriDoc(n); nota("Salvata la copia firmata"); }); };
 $("#invia").onclick = () => (file ? condividi([file]) : nota("Aspetta che il documento si apra"));
 /* ---- fogli ---- */
@@ -88,6 +97,7 @@ const griglia = (l) => l.map((n) => `<button data-t="${n}">${ic(T[n].c, T[n].i)}
 const F = {
   ...azioniScanner,
   importa: () => A.importa(),
+  annota: () => segnaQui("annota"),
   scegli() { const dis = () => { $("#cont").textContent = `${otto.length} di 8 scelti`; $$("#fb [data-s]").forEach((b) => b.setAttribute("aria-pressed", otto.includes(b.dataset.s))); }; apri("Scegli 8 strumenti", `<p class="nota2" id="cont"></p>` + CAT.map(([n, c, v]) => `<div class="gruppo">${n}</div><div class="lastra lista voci">${v.map((x) => `<button class="voce" data-s="${x[0]}">${ic(c, x[1])}<div><b>${x[0]}</b></div><span class="tic">${u("ok")}</span></button>`).join("")}</div>`).join(""), (f) => { dis(); f.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { const n = b.dataset.s; if (otto.includes(n)) otto = otto.filter((x) => x !== n); else if (otto.length >= 8) return nota("Sono già 8: togline uno prima"); else otto.push(n); mem.set("otto", otto); disOtto(); dis(); })); }); },
   cerca() { apri("Cerca", `<input class="scrivi" id="cq" type="search" placeholder="Nomi, testo, strumenti" aria-label="Cerca in documenti e strumenti"><div id="cr" style="margin-top:16px"></div>`, () => {
     const f = () => {
@@ -98,9 +108,11 @@ const F = {
     f(); let at; $("#cq").oninput = () => { clearTimeout(at); at = setTimeout(f, 120); }; $("#cq").focus(); }); },
   cartella: () => nuovaCartella(),
   usa: () => apri("Strumenti", CAT.map(([n, , v]) => { const l = v.map((x) => x[0]).filter((x) => T[x].o.includes("doc")); return `<div class="gruppo">${n}</div><div class="lastra otto">${griglia(l).replace(/data-t=/g, "data-td=")}</div>`; }).join("")),
-  azioni: () => apri("Documento", `<div class="lastra lista voci">${voce("b", "cerca", "Cerca nel documento", "", 'id="z4"')}${voce("a", "leggi", "Testo", "Copia, esporta o rileggi", 'id="z5"')}${voce("i", "matita", "Rinomina", "", 'id="z1"')}${voce("a", "cart", "Sposta in una cartella", doc.c ? "Ora in " + esc(doc.c) : "", 'id="z2"')}${voce("r", "cestino", "Elimina", "", 'id="z3"')}</div>`, () => {
+  azioni: () => apri("Documento", `<div class="lastra lista voci">${voce("b", "cerca", "Cerca nel documento", "", 'id="z4"')}${voce("a", "leggi", "Testo", "Copia, esporta o rileggi", 'id="z5"')}${voce("i", "evid", "Annota", "Evidenzia, disegna, scrivi", 'id="z6"')}${voce("r", "oscura", "Oscura", "Cancella davvero i dati riservati", 'id="z7"')}${voce("i", "matita", "Rinomina", "", 'id="z1"')}${voce("a", "cart", "Sposta in una cartella", doc.c ? "Ora in " + esc(doc.c) : "", 'id="z2"')}${voce("r", "cestino", "Elimina", "", 'id="z3"')}</div>`, () => {
     $("#z4").onclick = () => chiedi1("Cerca nel documento", cerco?.q || "", "Cerca", (q) => { cerco = { q, da: 0, l: [], k: 0 }; $$("#fogli .tro").forEach((x) => x.remove()); if (pagine) trovaNelDoc(giroL); });
     $("#z5").onclick = () => foglioTesto(doc);
+    $("#z6").onclick = () => { chiudi(); segnaQui("annota"); };
+    $("#z7").onclick = () => { chiudi(); segnaQui("oscura"); };
     $("#z1").onclick = () => rinominaDoc(doc);
     $("#z2").onclick = () => apri("Sposta in", `<div class="lastra lista voci">${A.cart.map((c) => voce(c.c, "cart", esc(c.nome), "", `data-m2="${esc(c.nome)}"`)).join("")}${voce("t", "x", "Nessuna cartella", "", 'data-m2=""')}</div><button class="lastra grande" data-f="cartella">Nuova cartella</button>`, (g) => g.querySelectorAll("[data-m2]").forEach((z) => (z.onclick = () => { chiudi(); mettiIn(doc, z.dataset.m2); })));
     $("#z3").onclick = () => { chiudi(); ui.indietro(); if (ui.qui === "ed") ui.vai("home"); eliminaDoc(doc); };
@@ -176,10 +188,10 @@ righe({
   sopra(c) { if (c === meta) return; meta?.classList.remove("bersaglio"); meta = c; c?.classList.add("bersaglio"); },
   lascia(ok) { const m = meta, d = preso; m?.classList.remove("bersaglio"); meta = preso = null; $("#vassoio").hidden = true; if (!ok || !m) return; if (m.dataset.qui === "+") nuovaCartella(d); else if (m.dataset.qui === d.c) nota("È già in " + d.c); else mettiIn(d, m.dataset.qui); },
 });
-document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if ("chiudi" in d) return chiudi(); if (d.t) { chiudi(); return strumento(d.t); } if (d.td) { chiudi(); return d.td === "Firma" ? firmaQui() : strumento(d.td, [doc]); } if (d.doc !== undefined) { chiudi(); const x = A.docs.find((z) => z.id === d.doc); return x ? apriDoc(x, d.q, +d.pg || 0) : nota("Questo documento è stato eliminato"); } if (d.cart !== undefined) return apriCartella(d.cart); if (d.f) return F[d.f](); if ("indietro" in d) return ui.indietro(); if (d.vai) ui.vai(d.vai); });
+document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if ("chiudi" in d) return chiudi(); if (d.t) { chiudi(); return strumento(d.t); } if (d.td) { chiudi(); return d.td === "Firma" ? firmaQui() : d.td === "Annota" || d.td === "Oscura" ? segnaQui(d.td === "Annota" ? "annota" : "oscura") : strumento(d.td, [doc]); } if (d.doc !== undefined) { chiudi(); const x = A.docs.find((z) => z.id === d.doc); return x ? apriDoc(x, d.q, +d.pg || 0) : nota("Questo documento è stato eliminato"); } if (d.cart !== undefined) return apriCartella(d.cart); if (d.f) return F[d.f](); if ("indietro" in d) return ui.indietro(); if (d.vai) ui.vai(d.vai); });
 ui.entra.ed = (t) => { if (t === 1 && doc) A.docs.includes(doc) ? mostraDoc() : ui.vai("home"); };
 /* ---- avvio ---- */
-collega(A); cat(""); disOtto();
+collega(A); collegaSegna(A); avviaSegna(); cat(""); disOtto();
 (async () => {
   try { await AR.apriArchivio(); A.docs = await AR.documenti(); A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
     const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); const r = ritorno; ritorno = null; if (r) { ui.via = r.via; ui.qui = "tool"; ui.esce.rev(); ui.qui = "rev"; ui.vai("tool", 1); r.poi([...r.prima, d]); } else { ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); } nota("Salvato"); });
@@ -188,4 +200,4 @@ collega(A); cat(""); disOtto();
   OCR.avviaOcr(A, stato).then(stato).catch(() => {});
   lavoratore().catch(() => {});
 })();
-self.__slab = { ui, A, OCR };
+self.__slab = { ui, A, OCR, leggiFile: AR.leggiFile };

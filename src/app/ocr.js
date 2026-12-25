@@ -49,7 +49,7 @@ async function lavora(l) {
     const nuove = Object.keys(fatte).length; let solo = 0;
     if (nuove) {
       if (inf.intoccabile) solo = 1; // il testo resta solo nell'archivio dell'app
-      else { const f = await chiedi("pdf", "ocrScrivi", [blob, fatte]); if (!resta()) throw new Error("documento eliminato"); if (f.pagine !== inf.n) throw new Error("il PDF riscritto non torna"); d.size = f.blob.size; await AR.salvaDoc(d, f.blob); A.riscritto?.(d, f.blob); }
+      else await AR.inFila(d.id, async () => { const f = await chiedi("pdf", "ocrScrivi", [await AR.leggiFile(d.id), fatte]); if (!resta()) throw new Error("documento eliminato"); if (f.pagine !== inf.n) throw new Error("il PDF riscritto non torna"); d.size = f.blob.size; await AR.salvaDoc(d, f.blob); A.riscritto?.(d, f.blob); }); // si rilegge il file: nel frattempo può essere stato annotato
     }
     await segna(d, { t, m: nuove || nostre ? (nuove ? l.modo : testi.get(d.id)?.m || "leggero") : "pdf", ...(solo && { solo }) });
     await AR.salvaVario(chiaveP); await AR.salvaVario("f:" + d.id);

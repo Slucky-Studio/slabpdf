@@ -1,4 +1,5 @@
 import { piatto } from "./lettura.js";
+import { leggiSegni, mettiSegni } from "./pdf-segni.js";
 // Operazioni sui PDF. Riceve `mupdf` da fuori: funziona nel worker e nei test.
 export function apri(mupdf, by, pw) {
   const illeggibile = () => new Error("Questo file non è un PDF leggibile"); let d;
@@ -69,7 +70,9 @@ export function trovaIn(p, q) {
   const cerca = (k) => { for (let i = t.indexOf(k), n = 0; i >= 0 && n < 300; i = t.indexOf(k, i + k.length), n++) { const r = []; for (let j = i; j < i + k.length; j++) { const z = c[di[da[j]]]; if (!z || z.vuoto) continue; const u = r[r.length - 1]; if (u && u.riga === z.riga) { u.x0 = Math.min(u.x0, z.x0); u.x1 = Math.max(u.x1, z.x1); u.y0 = Math.min(u.y0, z.y0); u.y1 = Math.max(u.y1, z.y1); } else r.push({ ...z }); } if (r.length) out.push(r.map((u) => ({ x: (u.x0 - b[0]) / L, y: (u.y0 - b[1]) / A, w: (u.x1 - u.x0) / L, h: (u.y1 - u.y0) / A }))); } };
   cerca(chi); if (!out.length && chi.includes(" ")) chi.split(" ").forEach(cerca); return out;
 }
-const nuovo = (mupdf, d, pagine) => { const n = new mupdf.PDFDocument(), m = n.newGraftMap(); for (const p of pagine) m.graftPage(-1, d, p); return n; };
+/** Copia una pagina in fondo a `n`. La copia del motore lascia indietro le annotazioni: le riscrivo. */
+const porta = (n, m, d, i) => { m.graftPage(-1, d, i); const l = leggiSegni(d.loadPage(i)); if (l.length) mettiSegni(n.loadPage(n.countPages() - 1), l); };
+const nuovo = (mupdf, d, pagine) => { const n = new mupdf.PDFDocument(), m = n.newGraftMap(); for (const p of pagine) porta(n, m, d, p); return n; };
 export const testoDi = (d) => { const t = []; for (let i = 0; i < d.countPages(); i++) t.push(d.loadPage(i).toStructuredText("preserve-whitespace").asText().trim()); return t; };
 
 /** Ognuna riceve (mupdf, [documenti aperti], opzioni) e restituisce { file: [{by, pagine, nome?}] } oppure { testo }. */
@@ -83,7 +86,7 @@ export const OPERAZIONI = {
     }
     return { file: [d] };
   },
-  Unisci(m, ds) { const n = new m.PDFDocument(); for (const d of ds) { const g = n.newGraftMap(); for (let i = 0; i < d.countPages(); i++) g.graftPage(-1, d, i); } return { file: [n] }; },
+  Unisci(m, ds) { const n = new m.PDFDocument(); for (const d of ds) { const g = n.newGraftMap(); for (let i = 0; i < d.countPages(); i++) porta(n, g, d, i); } return { file: [n] }; },
   Dividi(m, [d], { modo, intervalli }) { const t = d.countPages(); if (modo === "Intervallo") { if (!intervalli?.length || intervalli.some(([a, b]) => !(a >= 1 && b >= a && b <= t))) throw new Error(`Gli intervalli vanno da 1 a ${t}`); return { file: intervalli.map(([a, b]) => nuovo(m, d, Array.from({ length: b - a + 1 }, (_, j) => a - 1 + j))) }; } if (t < 2) throw new Error("Questo documento ha una pagina sola"); const k = modo === "A metà" ? Math.ceil(t / 2) : modo === "Ogni 2 pagine" ? 2 : 1, f = []; for (let i = 0; i < t; i += k) f.push(nuovo(m, d, Array.from({ length: Math.min(k, t - i) }, (_, j) => i + j))); return { file: f }; },
   "Estrai pagine"(m, [d], { pagine }) { return { file: [nuovo(m, d, pagine)] }; },
   "Elimina pagine"(m, [d], { pagine }) { const r = Array.from({ length: d.countPages() }, (_, i) => i).filter((i) => !pagine.includes(i)); if (!r.length) throw new Error("Deve restare almeno una pagina"); d.rearrangePages(r); return { file: [d] }; },

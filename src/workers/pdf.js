@@ -1,5 +1,6 @@
 import { servi } from "../lib/rpc.js";
 import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn } from "../lib/pdf-strumenti.js";
+import { leggiSegni, togliSegni, applicaSegni, parole, cercaSegreti, testoNormale, oscura } from "../lib/pdf-segni.js";
 const ms = () => performance.now();
 let mupdf;
 const testoPagina = (p) => p.toStructuredText("preserve-whitespace").asText();
@@ -18,8 +19,9 @@ function crea(n, segreto) {
 /* ---- app ---- */
 let letto; // documento aperto nel lettore
 let daLeggere; // documento aperto dalla lettura del testo, separato dal lettore
-const immagineDi = async (d, i, largo) => {
-  const p = d.loadPage(i), b = p.getBounds(), w0 = b[2] - b[0], h0 = b[3] - b[1], k = (h0 > w0 * 1.7 ? Math.min(largo, Math.sqrt((13e6 * w0) / h0)) : largo) / w0, x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, true);
+let segnato; // documento aperto per annotare o oscurare: in memoria senza annotazioni, che le disegna la pagina
+const immagineDi = async (d, i, largo, extra = true) => {
+  const p = d.loadPage(i), b = p.getBounds(), w0 = b[2] - b[0], h0 = b[3] - b[1], k = (h0 > w0 * 1.7 ? Math.min(largo, Math.sqrt((13e6 * w0) / h0)) : largo) / w0, x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, extra);
   const w = x.getWidth(), h = x.getHeight(), st = x.getStride(), s = x.getPixels(), o = new Uint8ClampedArray(w * h * 4);
   for (let y = 0, j = 0; y < h; y++) for (let c = y * st, e = c + w * 3; c < e; c += 3, j += 4) { o[j] = s[c]; o[j + 1] = s[c + 1]; o[j + 2] = s[c + 2]; o[j + 3] = 255; }
   x.destroy(); p.destroy(); return new ImageData(o, w, h);
@@ -32,19 +34,36 @@ const inJpeg = async (px, lato, q) => {
   g.imageSmoothingQuality = "high"; g.drawImage(b, 0, 0, W, H); b.close(); const f = await c.convertToBlob({ type: "image/jpeg", quality: q }); c.width = c.height = 0; return { by: new Uint8Array(await f.arrayBuffer()), w: W, h: H };
 };
 const byte = async (b) => new Uint8Array(await b.arrayBuffer());
+const senzaSegni = (d) => { for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); togliSegni(p); p.destroy(); } return d; };
 servi({
   async info(blob, pw) { const d = apri(mupdf, await byte(blob), pw), r = { pagine: d.countPages(), copertina: await jpeg(await immagineDi(d, 0, 180), 0.8), titolo: d.getMetaData("info:Title") || "", autore: d.getMetaData("info:Author") || "" }; d.destroy(); return r; },
   async leggi(blob, pw) { letto?.destroy(); letto = null; letto = apri(mupdf, await byte(blob), pw); const m = []; for (let i = 0; i < letto.countPages(); i++) { const p = letto.loadPage(i), b = p.getBounds(); m.push([b[2] - b[0], b[3] - b[1]]); p.destroy(); } return m; },
   async pagina(i, largo) { if (!letto) throw new Error("chiuso"); const b = await createImageBitmap(await immagineDi(letto, i, largo)); return { b, __trasferisci: [b] }; },
   async foto(i, dpi, tipo, q) { const p = letto.loadPage(i), b = p.getBounds(); p.destroy(); const id = await immagineDi(letto, i, Math.min(5000, ((b[2] - b[0]) * dpi) / 72)), c = new OffscreenCanvas(id.width, id.height); c.getContext("2d").putImageData(id, 0, 0); const f = await c.convertToBlob({ type: tipo, quality: q }); c.width = c.height = 0; return f; },
-  async ocrApri(blob) { daLeggere?.destroy(); daLeggere = null; daLeggere = apri(mupdf, await byte(blob)); return { n: daLeggere.countPages(), intoccabile: intoccabile(daLeggere) }; },
-  async ocrViva(blob) { if (!daLeggere) daLeggere = apri(mupdf, await byte(blob)); },
+  async ocrApri(blob) { daLeggere?.destroy(); daLeggere = null; daLeggere = senzaSegni(apri(mupdf, await byte(blob))); return { n: daLeggere.countPages(), intoccabile: intoccabile(daLeggere) }; },
+  async ocrViva(blob) { if (!daLeggere) daLeggere = senzaSegni(apri(mupdf, await byte(blob))); },
   ocrInfo(i) { const p = daLeggere.loadPage(i), b = p.getBounds(), testo = testoPagina(p).trim(); let foto = false; if (testo && testo.length < 30) p.toStructuredText("preserve-images").walk({ onImageBlock() { foto = true; } }); p.destroy(); return { w: b[2] - b[0], h: b[3] - b[1], testo, suo: testo.length >= 30 || (!!testo && !foto), nostro: haStrato(daLeggere, i) }; },
   async ocrFoto(i, lato) { const p = daLeggere.loadPage(i), b = p.getBounds(); p.destroy(); const w = b[2] - b[0], h = b[3] - b[1], x = await createImageBitmap(await immagineDi(daLeggere, i, h > w * 1.7 ? 1800 : Math.max(1, Math.round((lato * w) / Math.max(w, h))))); return { b: x, __trasferisci: [x] }; },
   /** Scrive il testo invisibile e controlla che il file nuovo si riapra prima di consegnarlo. */
   async ocrScrivi(blob, pagine) { const d = apri(mupdf, await byte(blob)), f = mettiTesto(mupdf, d, pagine); d.destroy(); const c = apri(mupdf, f.by.slice()), n = c.countPages(); c.destroy(); return { blob: new Blob([f.by], { type: "application/pdf" }), pagine: n }; },
   ocrChiudi() { daLeggere?.destroy(); daLeggere = null; },
   trova(i, q) { const p = letto.loadPage(i), r = trovaIn(p, q); p.destroy(); return r; },
+  async segnaApri(blob) {
+    segnato?.destroy(); segnato = null; const d = apri(mupdf, await byte(blob)), pagine = [], fermo = intoccabile(d);
+    for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); pagine.push({ b: p.getBounds(), segni: leggiSegni(p) }); p.destroy(); }
+    segnato = senzaSegni(d); return { pagine, fermo };
+  },
+  async segnaPagina(i, largo) { const b = await createImageBitmap(await immagineDi(segnato, i, largo)); return { b, __trasferisci: [b] }; },
+  segnaParole(i) { const p = segnato.loadPage(i), l = parole(p); p.destroy(); return l; },
+  segnaChiudi() { segnato?.destroy(); segnato = null; },
+  async segnaSalva(blob, cambi) { const d = apri(mupdf, await byte(blob)), r = applicaSegni(d, cambi); d.destroy(); apri(mupdf, r.by.slice()).destroy(); return { blob: new Blob([r.by], { type: "application/pdf" }), pagine: r.pagine }; },
+  /** Cerca cosa oscurare in tutto il documento (riapre il file: il testo può essere appena stato letto). */
+  async segnaCerca(blob, cosa) {
+    const d = apri(mupdf, await byte(blob)), trovati = [], senzaTesto = [];
+    for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); if (!testoNormale(p)) senzaTesto.push(i); else for (const x of cercaSegreti(p, cosa)) trovati.push({ ...x, pag: i }); p.destroy(); }
+    d.destroy(); return { trovati, senzaTesto };
+  },
+  async segnaOscura(blob, segni, segreti) { const d = apri(mupdf, await byte(blob)), r = oscura(mupdf, d, segni, segreti); d.destroy(); const { by, ...resto } = r; return { ...resto, blob: new Blob([by], { type: "application/pdf" }) }; },
   async strumento(nome, file, opz) {
     const ds = []; for (const f of file) ds.push(apri(mupdf, await byte(f.blob), f.pw));
     for (const f of opz?.firme || []) f.by = await byte(f.blob);

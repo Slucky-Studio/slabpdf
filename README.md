@@ -2,9 +2,9 @@
 
 PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato sul telefono.
 
-**Stato: M4.** Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 20 strumenti PDF, copia di sicurezza, uso senza rete, lettura del testo (OCR), documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
+**Stato: M6** (annotazioni e oscuramento; da provare su iPhone). Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 20 strumenti PDF, copia di sicurezza, uso senza rete, lettura del testo (OCR), annotazioni, oscuramento, documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
 
-**Mancano:** annotazioni e oscuramento (M6), Word ed Excel (M7), firma digitale e confronto (M8).
+**Mancano:** Word ed Excel (M7), firma digitale e confronto (M8).
 
 ## Lettura del testo
 - Parte da sola dopo il salvataggio (si spegne dalle Impostazioni), una pagina per volta; si ferma durante la scansione e riprende se l'app viene chiusa.
@@ -24,6 +24,18 @@ PaddleOCR small è stato scartato: con le foto difficili fa più errori del tiny
 - Nel repository c'è solo codice. I campioni in `samples/` sono inventati: **mai documenti veri**, il repository è pubblico.
 - Nessuna richiesta verso altri siti: la impone una Content-Security-Policy.
 
+## Annotazioni
+- Vere annotazioni PDF (evidenzia, sottolinea, barra, disegno, testo, nota): si vedono nelle altre app e si possono modificare o cancellare in seguito. Unisci, Dividi ed Estrai le portano con sé.
+- Evidenzia, sottolinea e barra si agganciano alle parole (servono il testo del PDF o quello letto).
+- Le note si leggono e si cambiano solo nella schermata Annota, non toccandole nel lettore. I PDF firmati o con limiti di modifica si salvano come copia «(annotato)».
+
+## Oscuramento
+- Crea sempre una copia «(oscurato)»: l'originale resta com'è.
+- Le pagine toccate diventano immagini con il nero nei pixel (220 dpi, al massimo 12 MP); il testo cercabile si rilegge dall'immagine. Il file è nuovo: gli oggetti non usati si eliminano.
+- Nella copia si perdono titolo, autore, segnalibri, allegati e link; sulle pagine oscurate le annotazioni diventano fisse e le note adesive si tolgono.
+- «Parola» e «Dati tipici» vedono solo il testo: non scrittura a mano, loghi, codici a barre, e sbagliano dove sbaglia la lettura. **Controllare sempre le pagine a occhio.**
+- Sulle pagine non toccate resta anche ciò che è fuori dal ritaglio, e «Rileggi preciso» non le rilegge.
+
 ## Comandi
 `npm ci`, `npm test`, `npm run build`, `npm run serve` (http://localhost:8123/slabpdf/). Ogni push su `main` prova, pubblica su GitHub Pages e collauda il sito vero con WebKit e Chromium (`scripts/collaudo.mjs`).
 
@@ -32,7 +44,7 @@ Banco OCR: `python3 scripts/banco-campioni.py`, poi `node scripts/banco-ocr.mjs 
 ## Dove sta cosa
 - `src/app/`: app. `archivio.js` (IndexedDB), `scanner.js`, `strumenti.js` (catalogo), `gesti.js` (pressione, swipe, sposta), `ui.js`, `motori.js`
 - `src/app/ocr.js`: coda di lettura e ricerca; `src/lib/lettura.js`: ordine di lettura e fusione
-- `src/lib/pdf-strumenti.js`: operazioni PDF e testo invisibile; `src/lib/immagini.js`: foglio, prospettiva, filtri
+- `src/lib/pdf-strumenti.js`: operazioni PDF e testo invisibile; `src/lib/pdf-segni.js`: annotazioni, ricerca dei dati e oscuramento (schermata in `src/app/segna.js`); `src/lib/immagini.js`: foglio, prospettiva, filtri
 - `src/workers/`: motori fuori dal thread della pagina
 - `src/prove/`: pagina di misura della M0, pubblicata in `/prove/`
 - `src/web/sw.js`: uso senza rete. Se cambi una libreria in `vendor/`, alza il numero di `MOTORI`

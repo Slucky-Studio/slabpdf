@@ -14,6 +14,7 @@ export const CAT = [
     ["Numeri pagina", "num", "Aggiunge il numero a ogni pagina.", ["doc", "seg:dove:Dove:In basso|In basso a destra|In alto", "seg:formato:Formato:1|1 di 3|Pagina 1"], "Con numeri"],
     ["Ritaglia", "forbici", "Nasconde i margini. Il contenuto tagliato resta nel file.", ["doc", "range:mm:Margine da togliere:1:50:10: mm"], "Ritagliato"]]],
   ["Modifica", "i", [
+    ["Annota", "evid", "Evidenzia, sottolinea, disegna, scrivi testo e note. Si possono cancellare anche dopo.", ["doc"], ""],
     ["Firma", "firma", "Metti la tua firma su una o più pagine. L'originale resta.", ["doc"], "Firmato"],
     ["Filigrana", "goccia", "Una scritta leggera su tutte le pagine.", ["doc", "testo:scritta:Scritta:COPIA", "range:trasparenza:Trasparenza:10:95:75:%", "seg:direzione:Direzione:Diagonale|Dritta"], "Filigrana"],
     ["Intestazioni", "testo", "Testo in alto e in basso su ogni pagina.", ["doc", "testo:alto:In alto:", "testo:basso:In basso:", "sw:data:Aggiungi la data di oggi:0"], "Intestato"],
@@ -24,6 +25,7 @@ export const CAT = [
     ["Riconosci testo", "leggi", "Legge le scansioni: poi il testo si può cercare, selezionare e copiare.", ["doc", "seg:modo:Lettura:Veloce|Precisa"], ""],
     ["Estrai testo", "evid", "Copia il testo dei PDF che lo contengono.", ["doc"], ""]]],
   ["Sicurezza", "r", [
+    ["Oscura", "oscura", "Cancella davvero i dati riservati, in una copia. L'originale resta.", ["doc"], ""],
     ["Password", "lucch", "Senza password il PDF non si apre. Se la dimentichi non si può recuperare.", ["doc", "pw:pw:Password", "pw:pw2:Ripeti la password"], "Protetto"],
     ["Sblocca", "chiave", "Toglie la password a un PDF, se la conosci.", ["doc"], "Sbloccato"]]],
   ["Ottimizza", "v", [
@@ -120,6 +122,7 @@ export function strumento(nome, parti) {
     if (await miniature(g, io, 'aria-pressed="false"')) segnaPagine();
   }
   const fai = async () => {
+    if (nome === "Annota" || nome === "Oscura") return A.segna(sc[0], nome === "Annota" ? "annota" : "oscura");
     if (nome === "Firma") return sc[0] ? firmaPdf(sc[0]) : nota("Scegli un documento");
     const o = {}, es = $("#es"), b = $("#fai"); tc.querySelectorAll("[data-id]").forEach((e) => (o[e.dataset.id] = e.classList.contains("segm") ? e.querySelector("[aria-pressed=true]").textContent : e.type === "range" ? +e.value : e.tagName === "INPUT" ? e.value.trim() : e.getAttribute("aria-checked") === "true"));
     if (nome === "Dividi") o.intervalli = tratti;
