@@ -27,6 +27,16 @@ A.fotoInPdf = async (lista) => { // una foto per pagina, in un solo documento
 };
 let suFoto; A.scegliFoto = (f) => { suFoto = f; $("#ffoto").click(); };
 const scelta = (id, f) => ($(id).onchange = (e) => { const l = [...e.target.files]; e.target.value = ""; if (l.length) f(l); });
+// Lo stesso foglio "Importa" serve la Home e gli strumenti: con `poi` il documento nuovo torna allo strumento.
+let ritorno = null; // foto partite da uno strumento: dopo il salvataggio si torna lì
+ui.entra.home = () => { ritorno = null; };
+A.importa = (poi) => {
+  const pdf = () => { chiudi(); if (poi) A.scegliPdf(poi); else { inCartella = ""; $("#fpdf").click(); } };
+  apri("Importa", `<div class="lastra lista voci">${voce("r", "pdf", "PDF", "Dall'app File, anche più di uno", 'id="i1"')}${voce("b", "foto", "Foto", "Trovo il foglio e lo raddrizzo", 'id="i2"')}${voce("a", "scan", "Scansione di Apple", "Per i fogli difficili", 'id="i3"')}</div>`, () => {
+    $("#i1").onclick = pdf; $("#i2").onclick = () => { chiudi(); ritorno = poi ? { poi, via: [...ui.via] } : null; A.scegliFoto(importaFoto); };
+    $("#i3").onclick = () => apri("Scansione di Apple", `<p class="nota2">1. Apri l'app File e tocca i tre puntini in alto.<br>2. Tocca "Scansiona documenti" e salva.<br>3. Torna qui e scegli il PDF.</p><button class="pieno grande" id="i4">Scegli il PDF</button>`, () => ($("#i4").onclick = pdf));
+  });
+};
 scelta("#fpdf", importaPdf); scelta("#fpdf2", async (file) => { const n = []; for (const f of file) try { n.push(await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }))); } catch (e) { nota(`${f.name}: ${e.message}`); } suPdf?.(n); }); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina);
 /* ---- lettore ---- */
 let doc, file, giroL = 0, zoom = 1, oss, pagine = 0, cerco = null; // cerco: { q, da, l: [{ i, r }], k }
@@ -69,13 +79,13 @@ async function dipingi(el, io) {
 }
 let tocco = 0, tx, ty;
 $("#fogli").addEventListener("pointerup", (e) => { const p = e.target.closest(".pg"); if (!p) return; const t = performance.now(); if (t - tocco < 320 && Math.hypot(e.clientX - tx, e.clientY - ty) < 30) { tocco = 0; const r = p.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height; zoom = zoom === 1 ? 2.4 : 1; $("#ed").classList.toggle("zoomato", zoom > 1); $$("#fogli .pg").forEach((x) => (x.style.width = zoom * 100 + "%")); const q = p.getBoundingClientRect(); $("#ed").scrollTop += q.top + fy * q.height - e.clientY; $("#fogli").scrollLeft = zoom > 1 ? fx * q.width - $("#fogli").clientWidth / 2 : 0; $$("#fogli .pg").forEach((x) => { if (x.firstChild) dipingi(x, giroL); }); } else { tocco = t; tx = e.clientX; ty = e.clientY; } });
-$("#firmadoc").onclick = () => { if (!file) return nota("Aspetta che il documento si apra"); firmaPdf(doc, 0, (n) => { apriDoc(n); nota("Salvata la copia firmata"); }); };
+const firmaQui = () => { if (!file) return nota("Aspetta che il documento si apra"); firmaPdf(doc, 0, (n) => { apriDoc(n); nota("Salvata la copia firmata"); }); };
 $("#invia").onclick = () => (file ? condividi([file]) : nota("Aspetta che il documento si apra"));
 /* ---- fogli ---- */
 const griglia = (l) => l.map((n) => `<button data-t="${n}">${ic(T[n].c, T[n].i)}<span>${n}</span></button>`).join("");
 const F = {
   ...azioniScanner,
-  importa: () => apri("Importa", `<div class="lastra lista voci">${voce("r", "pdf", "PDF", "Dall'app File, anche più di uno", 'id="i1"')}${voce("b", "foto", "Foto", "Trovo il foglio e lo raddrizzo", 'id="i2"')}${voce("a", "scan", "Scansione di Apple", "Per i fogli difficili", 'id="i3"')}</div>`, () => { $("#i1").onclick = () => { inCartella = ""; chiudi(); $("#fpdf").click(); }; $("#i2").onclick = () => { chiudi(); A.scegliFoto(importaFoto); }; $("#i3").onclick = () => apri("Scansione di Apple", `<p class="nota2">1. Apri l'app File e tocca i tre puntini in alto.<br>2. Tocca "Scansiona documenti" e salva.<br>3. Torna qui e scegli il PDF.</p><button class="pieno grande" id="i4">Scegli il PDF</button>`, () => ($("#i4").onclick = () => { inCartella = ""; chiudi(); $("#fpdf").click(); })); }),
+  importa: () => A.importa(),
   scegli() { const dis = () => { $("#cont").textContent = `${otto.length} di 8 scelti`; $$("#fb [data-s]").forEach((b) => b.setAttribute("aria-pressed", otto.includes(b.dataset.s))); }; apri("Scegli 8 strumenti", `<p class="nota2" id="cont"></p>` + CAT.map(([n, c, v]) => `<div class="gruppo">${n}</div><div class="lastra lista voci">${v.map((x) => `<button class="voce" data-s="${x[0]}">${ic(c, x[1])}<div><b>${x[0]}</b></div><span class="tic">${u("ok")}</span></button>`).join("")}</div>`).join(""), (f) => { dis(); f.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { const n = b.dataset.s; if (otto.includes(n)) otto = otto.filter((x) => x !== n); else if (otto.length >= 8) return nota("Sono già 8: togline uno prima"); else otto.push(n); mem.set("otto", otto); disOtto(); dis(); })); }); },
   cerca() { apri("Cerca", `<input class="scrivi" id="cq" type="search" placeholder="Nomi, testo, strumenti" aria-label="Cerca in documenti e strumenti"><div id="cr" style="margin-top:16px"></div>`, () => {
     const f = () => {
@@ -164,13 +174,13 @@ righe({
   sopra(c) { if (c === meta) return; meta?.classList.remove("bersaglio"); meta = c; c?.classList.add("bersaglio"); },
   lascia(ok) { const m = meta, d = preso; m?.classList.remove("bersaglio"); meta = preso = null; $("#vassoio").hidden = true; if (!ok || !m) return; if (m.dataset.qui === "+") nuovaCartella(d); else if (m.dataset.qui === d.c) nota("È già in " + d.c); else mettiIn(d, m.dataset.qui); },
 });
-document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if ("chiudi" in d) return chiudi(); if (d.t) { chiudi(); return strumento(d.t); } if (d.td) { chiudi(); return strumento(d.td, [doc]); } if (d.doc !== undefined) { chiudi(); const x = A.docs.find((z) => z.id === d.doc); return x ? apriDoc(x, d.q, +d.pg || 0) : nota("Questo documento è stato eliminato"); } if (d.cart !== undefined) return apriCartella(d.cart); if (d.f) return F[d.f](); if ("indietro" in d) return ui.indietro(); if (d.vai) ui.vai(d.vai); });
+document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if ("chiudi" in d) return chiudi(); if (d.t) { chiudi(); return strumento(d.t); } if (d.td) { chiudi(); return d.td === "Firma" ? firmaQui() : strumento(d.td, [doc]); } if (d.doc !== undefined) { chiudi(); const x = A.docs.find((z) => z.id === d.doc); return x ? apriDoc(x, d.q, +d.pg || 0) : nota("Questo documento è stato eliminato"); } if (d.cart !== undefined) return apriCartella(d.cart); if (d.f) return F[d.f](); if ("indietro" in d) return ui.indietro(); if (d.vai) ui.vai(d.vai); });
 ui.entra.ed = (t) => { if (t === 1 && doc) A.docs.includes(doc) ? mostraDoc() : ui.vai("home"); };
 /* ---- avvio ---- */
 collega(A); cat(""); disOtto();
 (async () => {
   try { await AR.apriArchivio(); A.docs = await AR.documenti(); A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
-    const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); nota("Salvato"); });
+    const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); const r = ritorno; ritorno = null; if (r) { ui.via = r.via; ui.qui = "tool"; ui.esce.rev(); ui.qui = "rev"; ui.vai("tool", 1); r.poi([d]); } else { ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); } nota("Salvato"); });
     if (n) apri("Scansione da finire", `<p class="nota2">${n === 1 ? "C'è 1 pagina" : `Ci sono ${n} pagine`} non ancora salvate.</p><button class="pieno grande" id="rp">Continua</button><button class="lastra grande" id="rn" style="margin-top:12px">Elimina</button>`, () => { $("#rn").onclick = () => { chiudi(); F.scarta(); }; $("#rp").onclick = () => { chiudi(); F.riprendi(); }; });
   } catch (e) { elenchi(); apri("Archivio non disponibile", `<p class="nota2">I documenti non si possono salvare: ${esc(e.message)}. Chiudi e riapri l'app.</p>`); }
   OCR.avviaOcr(A, stato).then(stato).catch(() => {});
