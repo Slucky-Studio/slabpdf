@@ -18,7 +18,7 @@ async function apriCam() {
     if (io !== vivo) return f.getTracks().forEach((t) => t.stop());
     flusso = f; const v = $("#video"); v.srcObject = f; await v.play(); $("#scatto").disabled = false; $("#torcia").disabled = !f.getVideoTracks()[0].getCapabilities?.().torch;
     segui(io, v).catch((e) => { if (io === vivo) avviso("Ricerca del foglio ferma: scatta tu. " + e.message); });
-  } catch (e) { if (io === vivo) avviso(e.name === "NotAllowedError" ? "Permesso negato. Consenti la fotocamera nelle impostazioni di Safari." : "La fotocamera non si apre. Usa Importa, poi Foto."); }
+  } catch (e) { if (io === vivo) avviso(e.name === "NotAllowedError" ? "Permesso negato. Consenti la fotocamera nelle impostazioni di Safari." : "La fotocamera non si apre. Usa Importa e scegli una foto."); }
 }
 function chiudiCam() { vivo++; flusso?.getTracks().forEach((t) => t.stop()); flusso = null; $("#video").srcObject = null; }
 // Anteprima e scatto leggono il video nello stesso modo: quello che vedi è quello che viene preso.
@@ -114,7 +114,7 @@ function togli(i) {
 }
 function chiediElimina() {
   const n = pagine.length;
-  apri("Elimina", n > 1 ? `<button class="pieno grande rosso" id="si">Solo la pagina ${ora + 1}</button><button class="pieno grande rosso" id="tutte">Tutte le ${n} pagine</button>` : '<button class="pieno grande rosso" id="si">Elimina la scansione</button>', () => { $("#si").onclick = () => { chiudi(); n > 1 ? togli(ora) : togli(); }; if (n > 1) $("#tutte").onclick = () => { chiudi(); togli(); }; });
+  apri("Elimina", n > 1 ? `<button class="pieno grande rosso" id="si">Solo la pagina ${ora + 1}</button><button class="pieno grande rosso" id="tutte">Tutto</button>` : '<button class="pieno grande rosso" id="si">Elimina la scansione</button>', () => { $("#si").onclick = () => { chiudi(); n > 1 ? togli(ora) : togli(); }; if (n > 1) $("#tutte").onclick = () => { chiudi(); togli(); }; });
 }
 /** Ogni ritocco della pagina si può annullare con la freccia in alto. */
 async function cambia(p, blob) { p.storia = [...(p.storia || []), p.blob].slice(-6); p.blob = blob; await bozza(); conta(); }

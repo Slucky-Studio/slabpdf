@@ -20,7 +20,6 @@ A.aggiungiPdf = async (n, blob, { pw, c = "", fonti } = {}) => {
 };
 let inCartella = ""; // si riempie solo quando l'importazione parte da una cartella
 async function importaPdf(file) { let ult, n = 0; const c = inCartella; inCartella = ""; nota("Importo"); for (const f of file) try { ult = await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }), { c }); n++; } catch (e) { nota(`${f.name}: ${e.message}`); await new Promise((r) => setTimeout(r, 1500)); } if (c && n) apriCartella(c); else if (n === 1) apriDoc(ult); else if (n) { ui.vai("sal"); nota(n + " documenti importati"); } }
-let suPdf; A.scegliPdf = (f) => { suPdf = f; $("#fpdf2").click(); };
 A.fotoInPdf = async (lista) => { // una foto per pagina, in un solo documento
   nota("Preparo le foto"); const l = []; for (const f of lista) try { const m = await createImageBitmap(f), k = Math.min(1, 3508 / Math.max(m.width, m.height)), c = document.createElement("canvas"); c.width = m.width * k; c.height = m.height * k; c.getContext("2d").drawImage(m, 0, 0, c.width, c.height); m.close(); l.push(await new Promise((z) => c.toBlob(z, "image/jpeg", 0.88))); c.width = c.height = 0; } catch { nota(`${f.name}: non riesco ad aprirla`); }
   return l.length ? [await A.aggiungiPdf("Foto", await chiedi("pdf", "pdfDaFoto", [l, true]))] : [];
@@ -30,14 +29,17 @@ const scelta = (id, f) => ($(id).onchange = (e) => { const l = [...e.target.file
 // Lo stesso foglio "Importa" serve la Home e gli strumenti: con `poi` il documento nuovo torna allo strumento.
 let ritorno = null; // foto partite da uno strumento: dopo il salvataggio si torna lì
 ui.entra.home = () => { ritorno = null; };
-A.importa = (poi) => {
-  const pdf = () => { chiudi(); if (poi) A.scegliPdf(poi); else { inCartella = ""; $("#fpdf").click(); } };
-  apri("Importa", `<div class="lastra lista voci">${voce("r", "pdf", "PDF", "Dall'app File, anche più di uno", 'id="i1"')}${voce("b", "foto", "Foto", "Trovo il foglio e lo raddrizzo", 'id="i2"')}${voce("a", "scan", "Scansione di Apple", "Per i fogli difficili", 'id="i3"')}</div>`, () => {
-    $("#i1").onclick = pdf; $("#i2").onclick = () => { chiudi(); ritorno = poi ? { poi, via: [...ui.via] } : null; A.scegliFoto(importaFoto); };
-    $("#i3").onclick = () => apri("Scansione di Apple", `<p class="nota2">1. Apri l'app File e tocca i tre puntini in alto.<br>2. Tocca "Scansiona documenti" e salva.<br>3. Torna qui e scegli il PDF.</p><button class="pieno grande" id="i4">Scegli il PDF</button>`, () => ($("#i4").onclick = pdf));
-  });
-};
-scelta("#fpdf", importaPdf); scelta("#fpdf2", async (file) => { const n = []; for (const f of file) try { n.push(await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }))); } catch (e) { nota(`${f.name}: ${e.message}`); } suPdf?.(n); }); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina);
+// Un solo selettore per PDF e foto: il menu è quello di iOS, e il tipo di file dice cosa farne.
+let chiede; // lo strumento che aspetta il documento (vuoto: si importa dalla Home)
+A.importa = (poi) => { chiudi(); chiede = poi; $("#ftutto").click(); };
+async function importaTutto(file) {
+  const poi = chiede, ePdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name), pdf = file.filter(ePdf), foto = file.filter((f) => !ePdf(f));
+  if (!poi && !foto.length) { inCartella = ""; return importaPdf(pdf); }
+  const nuovi = []; for (const f of pdf) try { nuovi.push(await A.aggiungiPdf(f.name.replace(/\.pdf$/i, "") || "Documento", new Blob([await f.arrayBuffer()], { type: "application/pdf" }))); } catch (e) { nota(`${f.name}: ${e.message}`); }
+  if (!foto.length) return poi(nuovi);
+  ritorno = poi ? { poi, via: [...ui.via], prima: nuovi } : null; importaFoto(foto);
+}
+scelta("#fpdf", importaPdf); scelta("#ftutto", importaTutto); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina);
 /* ---- lettore ---- */
 let doc, file, giroL = 0, zoom = 1, oss, pagine = 0, cerco = null; // cerco: { q, da, l: [{ i, r }], k }
 async function apriDoc(d, q, da = 0) { doc = d; file = null; cerco = q ? { q, da, l: [], k: 0 } : null; ui.vai("ed"); mostraDoc(); }
@@ -180,7 +182,7 @@ ui.entra.ed = (t) => { if (t === 1 && doc) A.docs.includes(doc) ? mostraDoc() : 
 collega(A); cat(""); disOtto();
 (async () => {
   try { await AR.apriArchivio(); A.docs = await AR.documenti(); A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
-    const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); const r = ritorno; ritorno = null; if (r) { ui.via = r.via; ui.qui = "tool"; ui.esce.rev(); ui.qui = "rev"; ui.vai("tool", 1); r.poi([d]); } else { ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); } nota("Salvato"); });
+    const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); const r = ritorno; ritorno = null; if (r) { ui.via = r.via; ui.qui = "tool"; ui.esce.rev(); ui.qui = "rev"; ui.vai("tool", 1); r.poi([...r.prima, d]); } else { ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); } nota("Salvato"); });
     if (n) apri("Scansione da finire", `<p class="nota2">${n === 1 ? "C'è 1 pagina" : `Ci sono ${n} pagine`} non ancora salvate.</p><button class="pieno grande" id="rp">Continua</button><button class="lastra grande" id="rn" style="margin-top:12px">Elimina</button>`, () => { $("#rn").onclick = () => { chiudi(); F.scarta(); }; $("#rp").onclick = () => { chiudi(); F.riprendi(); }; });
   } catch (e) { elenchi(); apri("Archivio non disponibile", `<p class="nota2">I documenti non si possono salvare: ${esc(e.message)}. Chiudi e riapri l'app.</p>`); }
   OCR.avviaOcr(A, stato).then(stato).catch(() => {});
