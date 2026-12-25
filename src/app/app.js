@@ -91,7 +91,7 @@ const luce = (k) => { $("#app").dataset.luce = k; $$("button[data-luce]").forEac
 $$("button[data-luce]").forEach((b) => (b.onclick = () => luce(b.dataset.luce))); luce(mem.get("luce", "alba"));
 const modo = (k) => { $$("button[data-modo]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.modo === k)); mem.set("modo", k); self.__tema(); };
 $$("button[data-modo]").forEach((b) => (b.onclick = () => modo(b.dataset.modo))); modo(mem.get("modo", "chiaro"));
-const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2"].map((f) => new URL("vendor/" + f, document.baseURI).href);
+const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2", "modelli/UVDoc_grid.onnx", "ort/ort-wasm-simd-threaded.wasm", "ort/ort-wasm-simd-threaded.mjs"].map((f) => new URL("vendor/" + f, document.baseURI).href);
 async function rete(scarica) {
   try { if (!navigator.serviceWorker?.controller) { $("#retes").textContent = "Chiudi e riapri l'app una volta"; $("#retee").textContent = ""; return; } const c = await caches.open("slab-motori-1"); let man = 0; for (const m of MOTORI) if (!(await c.match(m))) { if (scarica) { $("#retee").textContent = "Scarico"; await (await fetch(m)).arrayBuffer(); if (!(await c.match(m))) man++; } else man++; }
     $("#retee").textContent = man ? "Scarica" : "Pronto"; $("#retee").className = man ? "" : "ok"; $("#retes").textContent = man ? "Mancano alcuni componenti" : "Tutto già sul telefono"; } catch { $("#retee").textContent = "Riprova"; $("#retes").textContent = "Serve la rete per completare"; }

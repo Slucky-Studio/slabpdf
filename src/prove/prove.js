@@ -78,7 +78,7 @@ const PROVE = [
   ["curva", "Spianare una pagina curva (IA)", async (passo) => {
     const o = new Operaio(u("workers/paddle.js"), { type: "module" });
     try { const c = await o.chiedi("caricaRaddrizza", [FILI]); passo("sto spianando la pagina"); const im = await immagini(), s = await im.chiedi("scansiona", [await campione("foto-curva.jpg"), 50, false]); s.bn.close(); const r = await o.chiedi("spiana", [s.colore], [s.colore]);
-      const d = `${r.img.width}×${r.img.height}`; r.img.close(); return ["ok", `${s1(r.ms)} per pagina (${d}). Motore pronto in ${s1(c.ms)}`]; } finally { o.chiudi(); }
+      const i = await createImageBitmap(r.blob), d = `${i.width}×${i.height}`; i.close(); return ["ok", `${s1(r.ms)} per pagina (${d}). Motore pronto in ${s1(c.ms)}`]; } finally { o.chiudi(); }
   }],
   ["word", "Word in PDF, motore leggero", async () => {
     const o = new Operaio(u("workers/office.js"), { type: "module" });
