@@ -183,3 +183,26 @@ export function cvPronto(cv) {
     if (cv.Mat) fine(); else cv.onRuntimeInitialized = fine;
   });
 }
+
+/** I sei filtri. Restituisce RGBA. */
+export function filtra(cv, rgba, w, h, nome, forza = 50) {
+  if (nome === "orig") return rgba;
+  if (nome === "contrasto" || nome === "stampa") return grigioInRgba(altoContrasto(cv, rgba, w, h, nome === "stampa" ? 90 : forza));
+  if (nome === "grigi" || nome === "bn") {
+    const g = pulisciSfondo(cv, rgba, w, h), [a, b] = nome === "bn" ? [1.9, -190] : [1.12, -22]; // bn: contrasto deciso ma con i mezzi toni
+    const t = Uint8ClampedArray.from({ length: 256 }, (_, i) => i * a + b); for (let i = 0; i < g.length; i++) g[i] = t[g[i]];
+    return grigioInRgba(g);
+  }
+  // colore: ogni canale diviso per la luce della carta (toglie ombre e dominante, tiene i colori)
+  const src = cv.matFromImageData({ data: rgba, width: w, height: h }), can = new cv.MatVector(), k = Math.min(1, 420 / Math.max(w, h)), out = new Uint8ClampedArray(w * h * 4);
+  cv.split(src, can); src.delete(); const t = Uint8ClampedArray.from({ length: 256 }, (_, i) => i * 1.1 - 20);
+  for (let c = 0; c < 3; c++) {
+    const g = can.get(c), p = new cv.Mat(), s = new cv.Mat(), o = new cv.Mat();
+    cv.resize(g, p, new cv.Size(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))), 0, 0, cv.INTER_AREA);
+    const l = 2 * Math.round(Math.max(p.cols, p.rows) / 45) + 1, ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(l, l));
+    cv.morphologyEx(p, p, cv.MORPH_CLOSE, ker); cv.GaussianBlur(p, p, new cv.Size(0, 0), l / 2); cv.resize(p, s, new cv.Size(w, h), 0, 0, cv.INTER_LINEAR); cv.divide(g, s, o, 255);
+    const d = o.data; for (let i = 0, j = c; i < d.length; i++, j += 4) out[j] = t[d[i]];
+    [g, p, s, o, ker].forEach((m) => m.delete());
+  }
+  can.delete(); for (let j = 3; j < out.length; j += 4) out[j] = 255; return out;
+}

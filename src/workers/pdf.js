@@ -1,4 +1,5 @@
 import { servi } from "../lib/rpc.js";
+import { apri, esegui, comprimi } from "../lib/pdf-strumenti.js";
 const ms = () => performance.now();
 let mupdf;
 const testoPagina = (p) => p.toStructuredText("preserve-whitespace").asText();
@@ -14,7 +15,40 @@ function crea(n, segreto) {
   }
   return doc;
 }
+/* ---- app ---- */
+let letto; // documento aperto nel lettore
+const immagineDi = async (d, i, largo) => {
+  const p = d.loadPage(i), b = p.getBounds(), k = largo / (b[2] - b[0]), x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, true);
+  const w = x.getWidth(), h = x.getHeight(), st = x.getStride(), s = x.getPixels(), o = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0, j = 0; y < h; y++) for (let c = y * st, e = c + w * 3; c < e; c += 3, j += 4) { o[j] = s[c]; o[j + 1] = s[c + 1]; o[j + 2] = s[c + 2]; o[j + 3] = 255; }
+  x.destroy(); p.destroy(); return new ImageData(o, w, h);
+};
+const jpeg = async (id, q) => { const c = new OffscreenCanvas(id.width, id.height); c.getContext("2d").putImageData(id, 0, 0); const b = await c.convertToBlob({ type: "image/jpeg", quality: q }); c.width = c.height = 0; return b; };
+const inJpeg = async (px, lato, q) => {
+  const w = px.getWidth(), h = px.getHeight(), st = px.getStride(), s = px.getPixels(), o = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0, j = 0; y < h; y++) for (let c = y * st, e = c + w * 3; c < e; c += 3, j += 4) { o[j] = s[c]; o[j + 1] = s[c + 1]; o[j + 2] = s[c + 2]; o[j + 3] = 255; }
+  const k = Math.min(1, lato / Math.max(w, h)), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), b = await createImageBitmap(new ImageData(o, w, h)), c = new OffscreenCanvas(W, H), g = c.getContext("2d");
+  g.imageSmoothingQuality = "high"; g.drawImage(b, 0, 0, W, H); b.close(); const f = await c.convertToBlob({ type: "image/jpeg", quality: q }); c.width = c.height = 0; return { by: new Uint8Array(await f.arrayBuffer()), w: W, h: H };
+};
+const byte = async (b) => new Uint8Array(await b.arrayBuffer());
 servi({
+  async info(blob, pw) { const d = apri(mupdf, await byte(blob), pw), r = { pagine: d.countPages(), copertina: await jpeg(await immagineDi(d, 0, 180), 0.8), titolo: d.getMetaData("info:Title") || "", autore: d.getMetaData("info:Author") || "" }; d.destroy(); return r; },
+  async leggi(blob, pw) { letto?.destroy(); letto = null; letto = apri(mupdf, await byte(blob), pw); const m = []; for (let i = 0; i < letto.countPages(); i++) { const p = letto.loadPage(i), b = p.getBounds(); m.push([b[2] - b[0], b[3] - b[1]]); p.destroy(); } return m; },
+  async pagina(i, largo) { if (!letto) throw new Error("chiuso"); const b = await createImageBitmap(await immagineDi(letto, i, largo)); return { b, __trasferisci: [b] }; },
+  async foto(i, dpi, tipo, q) { const p = letto.loadPage(i), b = p.getBounds(); p.destroy(); const id = await immagineDi(letto, i, Math.min(5000, ((b[2] - b[0]) * dpi) / 72)), c = new OffscreenCanvas(id.width, id.height); c.getContext("2d").putImageData(id, 0, 0); const f = await c.convertToBlob({ type: tipo, quality: q }); c.width = c.height = 0; return f; },
+  async strumento(nome, file, opz) {
+    const ds = []; for (const f of file) ds.push(apri(mupdf, await byte(f.blob), f.pw));
+    const r = nome === "Comprimi" ? { file: [await comprimi(mupdf, ds[0], opz.livello, inJpeg)] } : esegui(mupdf, nome, ds, opz);
+    ds.forEach((d) => { try { d.destroy(); } catch {} });
+    if (r.file) r.file = r.file.map((f) => ({ blob: new Blob([f.by], { type: "application/pdf" }), pagine: f.pagine }));
+    return r;
+  },
+  async pdfDaFoto(lista, a4) {
+    const doc = new mupdf.PDFDocument();
+    for (const b of lista) { const im = new mupdf.Image(await byte(b)), w = im.getWidth(), h = im.getHeight(), W = a4 ? (w > h ? 842 : 595) : w > h ? 842 : (842 * w) / h, H = a4 ? (w > h ? 595 : 842) : w > h ? (842 * h) / w : 842, k = Math.min(W / w, H / h), res = doc.addObject({ XObject: { I: doc.addImage(im) } });
+      doc.insertPage(-1, doc.addPage([0, 0, W, H], 0, res, `q ${w * k} 0 0 ${h * k} ${(W - w * k) / 2} ${(H - h * k) / 2} cm /I Do Q`)); im.destroy(); }
+    const by = doc.saveToBuffer("compress").asUint8Array().slice(); doc.destroy(); return new Blob([by], { type: "application/pdf" });
+  },
   async carica() {
     const t = ms();
     globalThis.$libmupdf_wasm_Module = { locateFile: (p) => new URL("../vendor/" + p, self.location.href).href };

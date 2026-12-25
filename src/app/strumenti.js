@@ -1,0 +1,98 @@
+// Catalogo: compaiono solo gli strumenti che funzionano davvero.
+import { $, ui, u, ic, apri, chiudi, nota, chiediPw, condividi, pag, peso, nomeFile, esc } from "./ui.js";
+import { chiedi } from "./motori.js"; import { leggiFile } from "./archivio.js"; import { sposta } from "./gesti.js";
+const P = "pag:Quali pagine";
+export const CAT = [
+  ["Organizza", "b", [
+    ["Unisci", "unisci", "Mette più PDF in un solo documento, nell'ordine che vedi.", ["files"], "Uniti"],
+    ["Dividi", "dividi", "Separa un PDF in più documenti.", ["doc", "seg:modo:Come dividere:Ogni pagina|Ogni 2 pagine|A metà"], "Parte"],
+    ["Riordina", "pagine", "Tieni premuta una pagina e spostala.", ["doc", "ord"], "Riordinato"],
+    ["Estrai pagine", "pdf", "Crea un PDF con le pagine scelte.", ["doc", P], "Estratte"],
+    ["Elimina pagine", "cestino", "Toglie le pagine scelte. L'originale resta.", ["doc", P], "Ridotto"],
+    ["Ruota", "ruota", "Gira le pagine scelte.", ["doc", P, "seg:verso:Verso:A destra|A sinistra|Capovolgi"], "Ruotato"],
+    ["Numeri pagina", "num", "Aggiunge il numero a ogni pagina.", ["doc", "seg:dove:Dove:In basso|In basso a destra|In alto", "seg:formato:Formato:1|1 di 3|Pagina 1"], "Con numeri"],
+    ["Ritaglia", "forbici", "Nasconde i margini. Il contenuto tagliato resta nel file.", ["doc", "range:mm:Margine da togliere:1:50:10: mm"], "Ritagliato"]]],
+  ["Modifica", "i", [
+    ["Filigrana", "goccia", "Una scritta leggera su tutte le pagine.", ["doc", "testo:scritta:Scritta:COPIA", "range:trasparenza:Trasparenza:10:95:75:%", "seg:direzione:Direzione:Diagonale|Dritta"], "Filigrana"],
+    ["Intestazioni", "testo", "Testo in alto e in basso su ogni pagina.", ["doc", "testo:alto:In alto:", "testo:basso:In basso:", "sw:data:Aggiungi la data di oggi:0"], "Intestato"],
+    ["Proprietà", "matita", "Titolo e autore scritti dentro il file.", ["doc", "testo:titolo:Titolo:", "testo:autore:Autore:", "sw:pulisci:Cancella gli altri dati nascosti:1"], "Proprietà"]]],
+  ["Converti", "a", [
+    ["PDF in foto", "foto", "Una foto per ogni pagina.", ["doc", P, "seg:tipo:Formato:JPG|PNG", "seg:qualita:Qualità:Normale|Alta"], ""],
+    ["Foto in PDF", "pdf", "Le foto così come sono, senza cercare il foglio.", ["foto", "seg:a4:Pagina:A4|Grande come la foto"], ""],
+    ["Estrai testo", "evid", "Copia il testo dei PDF che lo contengono.", ["doc"], ""]]],
+  ["Sicurezza", "r", [
+    ["Password", "lucch", "Senza password il PDF non si apre. Se la dimentichi non si può recuperare.", ["doc", "pw:pw:Password", "pw:pw2:Ripeti la password"], "Protetto"],
+    ["Sblocca", "chiave", "Toglie la password a un PDF, se la conosci.", ["doc"], "Sbloccato"]]],
+  ["Ottimizza", "v", [
+    ["Comprimi", "comp", "Riduce il peso delle immagini. Il testo resta nitido.", ["doc", "seg:livello:Quanto:Medio|Poco|Molto"], "Leggero"],
+    ["Ripara", "ok", "Prova a recuperare un PDF rovinato.", ["doc"], "Riparato"]]],
+];
+export const T = {}; CAT.forEach(([cn, c, v]) => v.forEach(([n, i, d, o, r]) => (T[n] = { n, i, d, o, r, c, cn })));
+export const PREDEFINITI = ["Unisci", "Dividi", "Comprimi", "Ruota", "PDF in foto", "Password", "Ritaglia", "Estrai testo"];
+let A; export const collega = (app) => (A = app); // app.js presta archivio ed elenchi
+const pwNote = new Map(); export const pwDi = (d) => pwNote.get(d.id);
+/** Esegue f(pw) chiedendo la password finché serve. null = l'utente ha rinunciato. */
+export async function conPw(d, f) { let pw = pwNote.get(d.id), sb = false; for (;;) try { const r = await f(pw); if (pw) pwNote.set(d.id, pw); return r; } catch (e) { if (!/^PASSWORD/.test(e.message)) throw e; pw = await chiediPw(d.n, sb || e.message !== "PASSWORD"); sb = true; if (pw === null) return null; } }
+export function strumento(nome, parti) {
+  const t = T[nome], multi = t.o.includes("files"), ok = A.docs.filter((d) => d); let sc = parti || (multi ? [] : ok.slice(0, 1)), foto = [], io = 0;
+  $("#tt").textContent = nome; ui.vai("tool"); const tc = $("#tc");
+  const riga = (d, a) => A.rigaDoc(d, a);
+  const dis = async () => {
+    const mio = ++io;
+    if (!ok.length && !t.o.includes("foto")) { tc.innerHTML = `<p class="nota2">${t.d}</p><div class="lastra"><p class="vuoto">Non hai ancora documenti.</p></div><button class="pieno grande" data-f="importa" style="margin-top:16px">Importa un PDF</button>`; return; }
+    tc.innerHTML = `<p class="nota2">${t.d}</p>` + t.o.map((o) => {
+      const [k, id, l, a, b, c, un] = o.split(":");
+      if (k === "doc" || k === "files") return `<div class="lastra el"><header><h2>${multi ? "Documenti" : "Documento"}</h2><button class="link" data-camb>${multi ? "Aggiungi" : "Cambia"}</button></header><div id="scelti">${sc.map((d) => riga(d, multi ? "togli" : "camb")).join("") || '<p class="vuoto">Aggiungi almeno 2 documenti.</p>'}</div></div>`;
+      if (k === "foto") return `<button class="lastra sw" id="scf"><span>${foto.length ? (foto.length === 1 ? "1 foto scelta" : foto.length + " foto scelte") : "Scegli le foto"}</span>${u("va").replace("<svg", '<svg style="width:18px"')}</button>`;
+      if (k === "seg") return `<div class="lastra campo"><b>${l}</b><div class="segm" data-id="${id}">${a.split("|").map((z, i) => `<button aria-pressed="${!i}">${z}</button>`).join("")}</div></div>`;
+      if (k === "pag" || k === "ord") return `<div class="lastra campo"><b>${k === "pag" ? id : "Tieni premuto e sposta"}</b>${k === "pag" ? '<div class="segm" style="margin-bottom:14px"><button id="tutte">Tutte</button><button id="nessuna">Nessuna</button></div>' : ""}<div class="pgg" data-${k}><span class="attesa"></span></div></div>`;
+      if (k === "range") return `<div class="lastra campo"><b>${l}</b><div class="int2"><input type="range" data-id="${id}" min="${a}" max="${b}" value="${c}" data-u="${un}" aria-label="${l}"><output>${c}${un}</output></div></div>`;
+      if (k === "testo" || k === "pw") return `<label class="lastra campo"><b>${l}</b><input class="scrivi" data-id="${id}" autocomplete="off" maxlength="120" ${k === "pw" ? 'type="password"' : `value="${esc(a || "")}"`}></label>`;
+      return `<button class="lastra sw" role="switch" data-id="${id}" aria-checked="${a === "1"}"><span>${l}</span><i></i></button>`;
+    }).join("") + `<div id="es"></div><button class="pieno grande" id="fai">${nome}</button>`;
+    tc.querySelectorAll(".segm[data-id]").forEach((g) => (g.onclick = (e) => { const b = e.target.closest("button"); if (b) g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
+    tc.querySelectorAll("[role=switch]").forEach((b) => (b.onclick = () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true")));
+    tc.querySelectorAll("input[type=range]").forEach((r) => (r.oninput = () => (r.nextElementSibling.value = r.value + r.dataset.u)));
+    if ($("#scf")) $("#scf").onclick = () => A.scegliFoto((f) => { foto = f; dis(); });
+    tc.querySelectorAll("[data-togli]").forEach((b) => (b.onclick = () => { sc = sc.filter((d) => d.id !== b.dataset.togli); dis(); }));
+    tc.querySelectorAll("[data-camb]").forEach((b) => (b.onclick = () => apri("Scegli un documento", `<div class="lastra el">${A.docs.filter((d) => !multi || !sc.includes(d)).map((d) => riga(d, "pr")).join("") || '<p class="vuoto">Li hai già aggiunti tutti.</p>'}</div>`, (f) => f.querySelectorAll("[data-pr]").forEach((z) => (z.onclick = () => { const d = A.docs.find((x) => x.id === z.dataset.pr); sc = multi ? [...sc, d] : [d]; chiudi(); dis(); })))));
+    $("#fai").onclick = fai;
+    const g = tc.querySelector(".pgg");
+    if (g && sc[0]) {
+      try {
+        const blob = await leggiFile(sc[0].id), mis = await conPw(sc[0], (pw) => chiedi("pdf", "leggi", [blob, pw])); if (mio !== io) return; if (!mis) { g.innerHTML = '<p class="vuoto">Serve la password.</p>'; return; }
+        const ord = "ord" in g.dataset; g.innerHTML = mis.map((_, i) => `<button data-p="${i}" ${ord ? "" : 'aria-pressed="false"'} aria-label="Pagina ${i + 1}"><span>${i + 1}</span></button>`).join("");
+        if (ord) sposta(g, () => {}); else { g.onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); }; const tu = (v) => () => g.querySelectorAll("[data-p]").forEach((b) => b.setAttribute("aria-pressed", v)); $("#tutte").onclick = tu(true); $("#nessuna").onclick = tu(false); }
+        const c = document.createElement("canvas"), oss = new IntersectionObserver((v) => v.forEach(async (z) => { if (!z.isIntersecting || z.target.dataset.fatta) return; z.target.dataset.fatta = 1; try { const { b } = await chiedi("pdf", "pagina", [+z.target.dataset.p, 150]); if (mio !== io) return b.close(); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); b.close(); z.target.style.backgroundImage = `url(${c.toDataURL("image/jpeg", 0.7)})`; z.target.classList.add("ha"); } catch {} }), { root: $("#tool"), rootMargin: "200px" }); g.querySelectorAll("[data-p]").forEach((b) => oss.observe(b));
+      } catch (e) { if (mio === io) g.innerHTML = `<p class="vuoto">${esc(e.message)}</p>`; }
+    }
+  };
+  const fai = async () => {
+    const o = {}, es = $("#es"), b = $("#fai"); tc.querySelectorAll("[data-id]").forEach((e) => (o[e.dataset.id] = e.classList.contains("segm") ? e.querySelector("[aria-pressed=true]").textContent : e.type === "range" ? +e.value : e.tagName === "INPUT" ? e.value.trim() : e.getAttribute("aria-checked") === "true"));
+    if (multi && sc.length < 2) return nota("Aggiungi almeno 2 documenti"); if ("pw2" in o) { if (!o.pw) return nota("Scrivi la password"); if (o.pw !== o.pw2) return nota("Le due password sono diverse"); }
+    const g = tc.querySelector(".pgg"); if (g) { const tutte = [...g.querySelectorAll("[data-p]")]; if (!tutte.length) return nota("Le pagine non sono ancora pronte"); if ("ord" in g.dataset) o.ordine = tutte.map((z) => +z.dataset.p); else { o.pagine = tutte.filter((z) => z.getAttribute("aria-pressed") === "true").map((z) => +z.dataset.p); if (!o.pagine.length) return nota("Scegli almeno una pagina"); } }
+    if (t.o.includes("foto") && !foto.length) return nota("Scegli le foto");
+    b.disabled = true; es.innerHTML = '<div class="lastra campo"><b style="margin:0" id="lav"><span class="attesa"></span>Ci sto lavorando</b></div>'; b.scrollIntoView({ block: "end", behavior: "smooth" });
+    try {
+      if (nome === "Foto in PDF") {
+        const l = []; for (const [i, f] of foto.entries()) { $("#lav").textContent = `Foto ${i + 1} di ${foto.length}`; const m = await createImageBitmap(f), k = Math.min(1, 3508 / Math.max(m.width, m.height)), c = document.createElement("canvas"); c.width = m.width * k; c.height = m.height * k; c.getContext("2d").drawImage(m, 0, 0, c.width, c.height); m.close(); l.push(await new Promise((z) => c.toBlob(z, "image/jpeg", 0.88))); c.width = c.height = 0; }
+        fatto([await A.aggiungiPdf("Foto in PDF", await chiedi("pdf", "pdfDaFoto", [l, o.a4 === "A4"]))]);
+      } else if (nome === "PDF in foto") {
+        const png = o.tipo === "PNG", f = []; for (const [i, p] of o.pagine.entries()) { $("#lav").textContent = `Pagina ${i + 1} di ${o.pagine.length}`; f.push(new File([await chiedi("pdf", "foto", [p, o.qualita === "Alta" ? 300 : 150, png ? "image/png" : "image/jpeg", 0.88])], `${nomeFile(sc[0].n)} ${p + 1}.${png ? "png" : "jpg"}`, { type: png ? "image/png" : "image/jpeg" })); }
+        es.innerHTML = `<div class="lastra campo"><b>${f.length === 1 ? "1 foto pronta" : f.length + " foto pronte"}, ${peso(f.reduce((a, x) => a + x.size, 0))}</b><button class="pieno grande" id="cf">Salva o condividi</button></div>`; $("#cf").onclick = () => condividi(f);
+      } else {
+        const file = []; for (const d of sc) { const blob = await leggiFile(d.id), x = await conPw(d, (pw) => chiedi("pdf", "info", [blob, pw])); if (!x) { es.innerHTML = ""; return; } file.push({ blob, pw: pwNote.get(d.id) }); }
+        if (nome === "Sblocca" && !file[0].pw) throw new Error("Questo PDF non ha una password");
+        const r = await chiedi("pdf", "strumento", [nome, file, o]);
+        if (r.testo) { es.innerHTML = `<div class="lastra campo"><b>Testo</b><div class="letto"></div><div class="due"><button class="lastra" id="cpt">Copia</button><button class="pieno" id="cdt">Condividi</button></div></div>`; es.querySelector(".letto").textContent = r.testo; $("#cpt").onclick = async () => { try { await navigator.clipboard.writeText(r.testo); nota("Copiato"); } catch { nota("Copia non riuscita: usa Condividi"); } }; $("#cdt").onclick = () => condividi([new File([r.testo], nomeFile(sc[0].n) + ".txt", { type: "text/plain" })]); }
+        else {
+          const n = [], base = multi ? sc[0].n + " e altri" : sc[0].n; for (const [i, f] of r.file.entries()) { const d = await A.aggiungiPdf(`${base} (${t.r.toLowerCase()}${r.file.length > 1 ? " " + (i + 1) : ""})`, f.blob, { pw: nome === "Password" ? o.pw : nome === "Sblocca" ? undefined : file[0].pw, c: sc[0].c }); n.push(d); }
+          fatto(n, r.info || (nome === "Comprimi" ? (n[0].size < sc[0].size * 0.97 ? `Da ${peso(sc[0].size)} a ${peso(n[0].size)}` : "Questo file era già leggero: non si riduce di più") : ""));
+        }
+      }
+    } catch (e) { es.innerHTML = `<div class="lastra campo"><b style="margin:0">Non riuscito. ${esc(e.message)}.</b></div>`; } finally { b.disabled = false; b.scrollIntoView({ block: "end", behavior: "smooth" }); }
+    function fatto(n, info) { es.innerHTML = `<div class="lastra el"><header><h2>Fatto</h2></header>${info ? `<p class="nota2" style="margin:10px 14px 4px">${info}.</p>` : ""}${n.map((d) => riga(d)).join("")}</div>`; }
+  };
+  dis();
+}
+export const sett = pwNote;

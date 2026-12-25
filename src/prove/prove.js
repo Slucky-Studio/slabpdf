@@ -155,14 +155,6 @@ async function elabora(b, chiave, titolo) {
 
 /* ---------- 3. prove pesanti ---------- */
 const P = "#pesanti";
-$("#libre").onclick = async (ev) => {
-  const b = ev.currentTarget; b.disabled = true; await pronto; Object.keys(operai).forEach(libera);
-  await prova(P, "libreoffice", "Word in PDF con LibreOffice", async (passo) => {
-    if (!self.crossOriginIsolated) return ["no", "Serve il multi-thread, che qui non è attivo"]; passo("scarico e avvio il motore");
-    const { converti } = await import(u("libreoffice.js")), r = await converti(new Uint8Array(await (await fetch("campioni/preventivo.docx")).arrayBuffer()), (i) => passo(`${num(i.percent || 0)}% ${i.message || ""}`)), e = await (await pdf()).chiedi("esamina", [new Uint8Array(r.pdf)]); libera("pdf");
-    return [controllaWord(e) ? "ok" : "att", `Avvio ${s1(r.msAvvio)}, conversione ${s1(r.ms)}, tentativi ${r.tentativi}, pagine: ${e.pagine} (attese 2)`];
-  }); b.disabled = false;
-};
 $("#memoria").onclick = async (ev) => {
   const b = ev.currentTarget; b.disabled = true; Object.keys(operai).forEach(libera);
   await prova(P, "memoria", "Memoria usabile", async (passo) => { let pezzi = [], mb = 0; try { while (mb < 2048) { const p = new Uint8Array(64 << 20); for (let i = 0; i < p.length; i += 4096) p[i] = i; pezzi.push(p); mb += 64; passo(`arrivato a ${mb} MB`); await new Promise((r) => setTimeout(r, 120)); } } catch { const m = mb; pezzi = null; return ["ok", `Limite a ${m} MB, con errore gestibile`]; } pezzi = null; return ["ok", "Oltre 2048 MB"]; });
@@ -170,11 +162,6 @@ $("#memoria").onclick = async (ev) => {
 };
 
 /* ---------- 4. senza rete ---------- */
-$("#offline").onclick = () => prova("#rete", "offline", "Funziona senza rete", async () => {
-  if (navigator.onLine) return ["att", "Il telefono è ancora in rete: attiva la modalità aereo e riprova"];
-  const p = await pdf(), r = await p.chiedi("organizza", [10]); libera("pdf"); const o = await immagini(); return [r.ok && o ? "ok" : "no", "Pagina, motore PDF e motore immagini partono senza rete"];
-});
-
 $("#copia").onclick = async (ev) => {
   const t = [`SlabPDF M0, versione ${document.body.dataset.versione}`, ...Object.values(reg.esiti).map((e) => `${SEGNO[e.stato]} ${e.titolo}: ${e.testo}`)].join("\n"), b = ev.currentTarget;
   try { await navigator.clipboard.writeText(t); b.textContent = "Copiati: incollali nella chat"; } catch { let p = $("#testo-copia"); if (!p) { p = document.createElement("pre"); p.id = "testo-copia"; $("main").append(p); } p.textContent = t; p.scrollIntoView(); b.textContent = "Seleziona il testo qui sopra"; }

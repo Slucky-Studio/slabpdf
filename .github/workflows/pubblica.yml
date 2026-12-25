@@ -32,5 +32,6 @@ jobs:
     strategy: { fail-fast: false, matrix: { motore: [webkit, chromium] } }
     steps:
       - uses: actions/checkout@v4
-      - run: npm i --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.motore }}
-      - run: node scripts/verifica.mjs ${{ matrix.motore }} ${{ needs.deploy.outputs.url }} "$(git rev-parse HEAD)"
+      - run: npm ci --no-audit --no-fund && npm i --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.motore }}
+      - run: node scripts/collaudo.mjs ${{ matrix.motore }} ${{ needs.deploy.outputs.url }} > esito.txt 2>&1 || no=1; cat esito.txt; while read -r r; do t="$t || $r"; done < esito.txt; echo "::notice title=${{ matrix.motore }}::$t"; exit ${no:-0}
+        env: { COMMIT: "${{ github.sha }}" }

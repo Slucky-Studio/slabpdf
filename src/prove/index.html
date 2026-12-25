@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><base href="../">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SlabPDF: prove sul telefono</title>
 <meta name="robots" content="noindex">
@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="SlabPDF">
 <meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#10161c" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone/icona-180.png"><link rel="stylesheet" href="stile.css">
+<link rel="apple-touch-icon" href="icone/icona-180.png"><link rel="stylesheet" href="prove/prove.css">
 </head>
 <body data-versione="__VERSIONE__">
 <header><h1>SlabPDF</h1><p>Prove sul telefono. Non è ancora l'app: serve a misurare cosa regge il tuo iPhone.</p></header>
@@ -31,12 +31,8 @@
   <section><h2>3. Prove pesanti</h2>
     <p>Qui è possibile che Safari chiuda o ricarichi la pagina: è proprio quello che voglio scoprire. Riaprila e il risultato sarà segnato.</p>
     <ul id="pesanti" class="elenco"></ul>
-    <div class="bottoni"><button id="libre">Converti un Word con LibreOffice (78 MB)</button><button id="memoria">Misura la memoria</button></div></section>
-
-  <section><h2>4. Senza rete</h2>
-    <p>Finite le prove, metti il telefono in modalità aereo, chiudi e riapri questa pagina, poi premi il pulsante.</p>
-    <button id="offline">Prova senza rete</button><ul id="rete" class="elenco"></ul></section>
+    <div class="bottoni"><button id="memoria">Misura la memoria</button></div></section>
 </main>
 <footer><button id="copia" class="primario">Copia i risultati</button></footer>
-<script type="module" src="app.js"></script>
+<script type="module" src="prove/prove.js"></script>
 </body></html>

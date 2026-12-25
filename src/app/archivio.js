@@ -1,0 +1,22 @@
+// Archivio locale: tutto in IndexedDB. I file stanno separati dai dati, così l'elenco non li carica in memoria.
+let db;
+const richiesta = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+export async function apriArchivio() {
+  const r = indexedDB.open("slabpdf", 1);
+  r.onupgradeneeded = () => { for (const s of ["documenti", "file", "cartelle"]) r.result.createObjectStore(s, { keyPath: s === "file" ? undefined : s === "cartelle" ? "nome" : "id" }); r.result.createObjectStore("vari"); };
+  db = await richiesta(r); db.onversionchange = () => db.close(); navigator.storage?.persist?.().catch(() => {});
+}
+function fai(negozi, modo, f) {
+  return new Promise((ok, no) => { const t = db.transaction(negozi, modo); let r; t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error?.name === "QuotaExceededError" ? new Error("Spazio finito sul telefono") : t.error || new Error("Archivio non disponibile")); r = f(t); });
+}
+export const documenti = async () => (await fai(["documenti"], "readonly", (t) => t.objectStore("documenti").getAll())).sort((a, b) => b.data - a.data);
+export const leggiFile = async (id) => { const b = await fai(["file"], "readonly", (t) => t.objectStore("file").get(id)); if (!b) throw new Error("File non trovato"); return b; };
+/** Dati e file entrano nella stessa transazione: o tutti e due, o niente. */
+export const salvaDoc = (d, blob) => fai(["documenti", "file"], "readwrite", (t) => { t.objectStore("file").put(blob, d.id); t.objectStore("documenti").put(d); });
+export const cambiaDoc = (d) => fai(["documenti"], "readwrite", (t) => { t.objectStore("documenti").put(d); });
+export const eliminaDoc = (id) => fai(["documenti", "file"], "readwrite", (t) => { t.objectStore("documenti").delete(id); t.objectStore("file").delete(id); });
+export const cartelle = async () => (await fai(["cartelle"], "readonly", (t) => t.objectStore("cartelle").getAll())).sort((a, b) => a.quando - b.quando);
+export const salvaCartella = (c) => fai(["cartelle"], "readwrite", (t) => { t.objectStore("cartelle").put(c); });
+export const eliminaCartella = (n) => fai(["cartelle"], "readwrite", (t) => { t.objectStore("cartelle").delete(n); });
+export const leggiVario = (k) => fai(["vari"], "readonly", (t) => t.objectStore("vari").get(k));
+export const salvaVario = (k, v) => fai(["vari"], "readwrite", (t) => { v === undefined ? t.objectStore("vari").delete(k) : t.objectStore("vari").put(v, k); });
