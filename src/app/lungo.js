@@ -2,7 +2,9 @@
 import { $, ui, nota, apri, chiudi } from "./ui.js";
 import { chiedi } from "./motori.js"; import { leggiVario, salvaVario } from "./archivio.js";
 import { porta, prodotto, IDENTITA } from "../lib/unione.js";
-let S, pezzi = [], on = false, occupato = false, scorre = false, url, urlDi;
+let S, pezzi = [], on = false, occupato = false, scorre = false, unendo = false, url, urlDi;
+// Mentre unisce, fotocamera e torcia non servono: si spengono (la batteria), e tornano solo se si resta qui.
+const riposa = () => { unendo = true; S.spegni(); avviso(); }, sveglia = () => { if (unendo) { unendo = false; S.accendi(); } };
 const tieni = () => salvaVario("lungo", pezzi.length ? pezzi : undefined).catch(() => nota("Attenzione: i pezzi non si salvano, spazio finito"));
 function mostra() {
   if (!on) return; const n = pezzi.length, u = pezzi[n - 1];
@@ -10,7 +12,7 @@ function mostra() {
   if (urlDi !== u?.blob) { URL.revokeObjectURL(url); urlDi = u?.blob; url = u ? URL.createObjectURL(u.blob) : ""; if (u) $("#pila img").src = url; }
   avviso();
 }
-function avviso() { if (on) $("#avv").textContent = scorre ? "Scendi piano fino in fondo, poi tocca Ferma" : occupato ? "Unisco, tieni il telefono" : pezzi.length ? "Finito? Tocca Fine. Se no, scendi un po' e scatta" : "Uno scatto se ci sta. Se no, dall'alto tocca Scorri"; }
+function avviso() { if (on) $("#avv").textContent = unendo ? "Fotocamera spenta: sto unendo" : scorre ? "Scendi piano fino in fondo, poi tocca Ferma" : occupato ? "Unisco, tieni il telefono" : pezzi.length ? "Finito? Tocca Fine. Se no, scendi un po' e scatta" : "Uno scatto se ci sta. Se no, dall'alto tocca Scorri"; }
 function attivo(v) { on = v; if (!v) scorre = false; $("#cam").classList.toggle("lungo", v); $("#lunghi").hidden = !v; urlDi = undefined; mostra(); }
 /* Scorri: registra i fotogrammi senza fermare chi scende (li segue in coda), alla fine cuce i migliori in una pagina. */
 const attendi = (ms) => new Promise((f) => setTimeout(f, ms));
@@ -31,14 +33,14 @@ async function scorri() {
       await attendi(110);
     }
     if (!vivo()) return;
-    scorre = false; mostra(); apri("Creo la pagina", '<div class="lastra campo"><b><span class="attesa"></span><span id="scor">Controllo i fotogrammi</span></b></div>'); avanti();
+    scorre = false; riposa(); mostra(); apri("Creo la pagina", '<div class="lastra campo"><b><span class="attesa"></span><span id="scor">Controllo i fotogrammi</span></b></div>'); avanti();
     await coda; if (guasto) throw guasto;
     if (foto.length < 5) throw new Error("non vedo i bordi dello scontrino. Tienili dentro l'inquadratura");
     const { k, incerti, n } = await chiedi("img", "scorriChiavi", []); $("#scor").textContent = "Unisco";
     const r = await chiedi("img", "scorriCuci", [k.map((i) => foto[i]), k]); chiudi(); await S.aggiungi(r);
     if (incerti > n * 0.2) nota("In qualche punto non sono sicuro: controlla che non manchino righe");
   } catch (e) { chiudi(); nota("Scorrimento non riuscito: " + e.message + ". Riprova."); }
-  finally { scorre = occupato = false; mostra(); }
+  finally { scorre = occupato = false; sveglia(); mostra(); }
 }
 async function scatta() {
   const v = S.video(); if (occupato || !v.videoWidth) return; occupato = true; mostra();
@@ -56,11 +58,11 @@ async function scatta() {
 }
 function rifai() { if (!pezzi.length || occupato) return; const p = pezzi.pop(); tieni(); mostra(); nota("Ultimo pezzo tolto", () => { pezzi.push(p); tieni(); mostra(); }); }
 async function fine() {
-  if (occupato || !pezzi.length) return; occupato = true; mostra();
+  if (occupato || !pezzi.length) return; occupato = true; riposa(); mostra();
   apri("Unisco i pezzi", '<div class="lastra campo"><b><span class="attesa"></span>Ci vuole qualche secondo</b></div>');
   try { const r = await chiedi("img", "unisci", [pezzi.map(({ blob, H, w, h }) => ({ blob, H, w, h }))]); chiudi(); pezzi = []; await tieni(); occupato = false; await S.aggiungi(r); }
   catch (e) { chiudi(); nota("Unione non riuscita: " + e.message + ". I pezzi sono ancora qui."); }
-  finally { occupato = false; mostra(); }
+  finally { occupato = false; sveglia(); mostra(); }
 }
 /* ---- allineamento a mano ---- */
 // posa del pezzo nuovo rispetto al riferimento: centro, scala e rotazione
@@ -102,7 +104,7 @@ function lega() {
   ui.esce.alli = () => { A?.sotto?.close(); A?.sopra?.close(); A = null; dita.clear(); };
 }
 export const Lungo = {
-  mostra, avviso, attivo, scatta,
+  mostra, avviso, attivo, scatta, unendo: () => unendo,
   correggi() { const u = pezzi[pezzi.length - 1]; if (!u || occupato) return; if (pezzi.length < 2) return rifai(); apriAllinea(u, true); },
   async avvia(scanner) {
     S = scanner; lega(); pezzi = (await leggiVario("lungo").catch(() => 0)) || [];
