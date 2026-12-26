@@ -72,3 +72,14 @@ test("oscuramento: testo invisibile dell'OCR, ricerca e avviso di quello che res
   assert.throws(() => oscura(mupdf, apriB(lette), {}), /Segna prima/);
   for (const rotto of [{ l: [], s: 10 }, { l: [[300, 300]], s: 10 }, { r: [1, 2, NaN, 4] }, { l: [[[1, 2]]] }]) assert.throws(() => oscura(mupdf, apriB(lette), { 0: [rotto] }), /./, "un segno che non si applica deve fermare tutto");
 });
+test("testi: carattere, stile e colore restano nel PDF, si rileggono e sopravvivono a Unisci ed Estrai", async () => {
+  const { FILE } = await import("../src/lib/caratteri.js"), { readFile } = await import("node:fs/promises"), G = { R: "400Regular", B: "700Bold", I: "400Regular_Italic", BI: "700Bold_Italic" }, file = {};
+  for (const f of FILE) { const [n, s] = f.split("-"); file[f] = new Uint8Array(await readFile(new URL(`../node_modules/@expo-google-fonts/${n.toLowerCase()}/${G[s]}/${n}_${G[s]}.ttf`, import.meta.url))); }
+  const metti = ["Arial", "Times", "Courier", "Carlito", "Caladea", "Montserrat", "Lora", "Caveat"].map((f, i) => ({ t: "testo", f, b: i % 2 === 1, i: i % 3 === 0 && f !== "Caveat", u: i % 4 === 0, a: "scd"[i % 3], c: [0.5, 0.25, 1], corpo: 21, r: [40, 60 + i * 65, 340, 111 + i * 65], txt: `Città ${i}\nè € 5`, g: `Città ${i} è € 5` }));
+  const viola = (d, i, y) => { const px = d.loadPage(i).toPixmap([1, 0, 0, 1, 0, 0], mupdf.ColorSpace.DeviceRGB, false), v = px.getPixels(), s = px.getStride(); let n = 0; for (let r = y; r < y + 51; r++) for (let x = 40; x < 340; x++) if (v[r * s + x * 3 + 2] > 180 && v[r * s + x * 3 + 1] < 170) n++; return n; };
+  for (const ruota of [0, 90, 180, 270]) {
+    const by = applicaSegni(apriB(crea([["Alfa"]], ruota)), { 0: { metti } }, { mupdf, file }).by, l = leggiSegni(apriB(by).loadPage(0));
+    l.forEach((o, i) => { for (const k of ["f", "b", "i", "u", "a", "g", "corpo", "txt"]) assert.equal(o[k], metti[i][k], k + " " + metti[i].f); assert.ok(viola(apriB(by), 0, 60 + i * 65) > 100, `${metti[i].f} non si vede, rotazione ${ruota}`); });
+    for (const [nome, docs, opz] of [["Unisci", [by, crea([["Tre"]])], {}], ["Estrai pagine", [by], { pagine: [0] }]]) { const r = esegui(mupdf, nome, docs.map(apriB), opz).file[0].by; assert.equal(leggiSegni(apriB(r).loadPage(0))[5].f, "Montserrat", nome); metti.forEach((o, i) => assert.ok(Math.abs(viola(apriB(r), 0, 60 + i * 65) - viola(apriB(by), 0, 60 + i * 65)) < 12, `${nome}: ${o.f} cambia aspetto`)); }
+  }
+});

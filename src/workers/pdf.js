@@ -1,3 +1,4 @@
+import { fileDi } from "../lib/caratteri.js";
 import { servi } from "../lib/rpc.js";
 import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn, haFirme } from "../lib/pdf-strumenti.js";
 import { leggiSegni, togliSegni, applicaSegni, parole, cercaSegreti, testoNormale, oscura } from "../lib/pdf-segni.js";
@@ -20,6 +21,10 @@ function crea(n, segreto) {
 let letto; // documento aperto nel lettore
 let daLeggere; // documento aperto dalla lettura del testo, separato dal lettore
 let conf; // i due documenti messi a confronto
+const presi = new Map();
+async function prendiCaratteri(nomi) { const f = {}; for (const n of nomi) { if (!presi.has(n)) { const r = await fetch(new URL(`../vendor/office/${n}.ttf`, self.location.href)).catch(() => null); if (!r?.ok) throw new Error("Mancano i caratteri: serve la rete la prima volta"); presi.set(n, new Uint8Array(await r.arrayBuffer())); } f[n] = presi.get(n); } return f; }
+/** I file dei caratteri usati dai testi annotati. */
+const caratteri = (l) => prendiCaratteri(new Set(l.filter((o) => o.t === "testo").map(fileDi).filter(Boolean)));
 let segnato; // documento aperto per annotare o oscurare: in memoria senza annotazioni, che le disegna la pagina
 const immagineDi = async (d, i, largo, extra = true) => {
   const p = d.loadPage(i), b = p.getBounds(), w0 = b[2] - b[0], h0 = b[3] - b[1], k = (h0 > w0 * 1.7 ? Math.min(largo, Math.sqrt((13e6 * w0) / h0)) : largo) / w0, x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, extra);
@@ -57,14 +62,14 @@ servi({
   async segnaPagina(i, largo) { const b = await createImageBitmap(await immagineDi(segnato, i, largo)); return { b, __trasferisci: [b] }; },
   segnaParole(i) { const p = segnato.loadPage(i), l = parole(p); p.destroy(); return l; },
   segnaChiudi() { segnato?.destroy(); segnato = null; },
-  async segnaSalva(blob, cambi) { const d = apri(mupdf, await byte(blob)), r = applicaSegni(d, cambi); d.destroy(); apri(mupdf, r.by.slice()).destroy(); return { blob: new Blob([r.by], { type: "application/pdf" }), pagine: r.pagine }; },
+  async segnaSalva(blob, cambi) { const file = await caratteri(Object.values(cambi).flatMap((c) => c.metti || [])), d = apri(mupdf, await byte(blob)), r = applicaSegni(d, cambi, { mupdf, file }); d.destroy(); apri(mupdf, r.by.slice()).destroy(); return { blob: new Blob([r.by], { type: "application/pdf" }), pagine: r.pagine }; },
   /** Cerca cosa oscurare in tutto il documento (riapre il file: il testo può essere appena stato letto). */
   async segnaCerca(blob, cosa) {
     const d = apri(mupdf, await byte(blob)), trovati = [], senzaTesto = [];
     for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); if (!testoNormale(p)) senzaTesto.push(i); else for (const x of cercaSegreti(p, cosa)) trovati.push({ ...x, pag: i }); p.destroy(); }
     d.destroy(); return { trovati, senzaTesto };
   },
-  async segnaOscura(blob, segni, segreti) { const d = apri(mupdf, await byte(blob)), r = oscura(mupdf, d, segni, segreti); d.destroy(); const { by, ...resto } = r; return { ...resto, blob: new Blob([by], { type: "application/pdf" }) }; },
+  async segnaOscura(blob, segni, segreti) { const d = apri(mupdf, await byte(blob)), l = []; for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); l.push(...leggiSegni(p)); p.destroy(); } const r = oscura(mupdf, d, segni, segreti, undefined, await caratteri(l)); d.destroy(); const { by, ...resto } = r; return { ...resto, blob: new Blob([by], { type: "application/pdf" }) }; },
   // la libreria dei certificati si carica solo quando serve
   async certificatoCrea(o) { const by = await (await import("../lib/firma.js")).creaCertificato(o); return by; },
   async certificatoInfo(p12, password) { const { apriCertificato } = await import("../lib/firma.js"), { nome, emittente, autofirmato, scade, der } = apriCertificato(p12, password); return { nome, emittente, autofirmato, scade: scade.getTime(), der }; },
@@ -96,7 +101,7 @@ servi({
   },
   /** Da .docx o .xlsx a PDF, riaperto per controllo prima di consegnarlo. */
   async daOffice(tipo, blob) {
-    const { CARATTERI } = await import("../lib/penna.js"), f = {}; for (const n of CARATTERI) { const r = await fetch(new URL(`../vendor/office/${n}.ttf`, self.location.href)).catch(() => null); if (!r?.ok) throw new Error("Mancano i caratteri: serve la rete la prima volta"); f[n] = new Uint8Array(await r.arrayBuffer()); }
+    const { CARATTERI } = await import("../lib/penna.js"), f = await prendiCaratteri(CARATTERI);
     const by = await byte(blob), r = tipo === "word" ? (await import("../lib/word-pdf.js")).wordInPdf(mupdf, by, f) : (await import("../lib/excel-pdf.js")).excelInPdf(mupdf, by, f), c = apri(mupdf, r.by.slice()), n = c.countPages(); c.destroy(); if (n !== r.pagine) throw new Error("il PDF creato non torna"); const { by: b2, ...resto } = r; return { ...resto, blob: new Blob([b2], { type: "application/pdf" }) };
   },
   async pdfDaFoto(lista, a4) {

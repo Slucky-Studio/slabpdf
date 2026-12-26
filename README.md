@@ -4,7 +4,7 @@ Prima si chiamava SlabPDF: indirizzo, repository e archivio sul telefono (`slabp
 
 PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato sul telefono.
 
-**Stato: M8** (firma digitale e confronto; M6, M7 e M8 da provare su iPhone). Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 26 strumenti PDF, conversioni Word ed Excel nei due versi, firma digitale, confronto, copia di sicurezza, uso senza rete, lettura del testo (OCR), annotazioni, oscuramento, documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
+**Stato: M8** (firma digitale e confronto; M6, M7 e M8 da provare su iPhone). Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 28 strumenti PDF, conversioni Word ed Excel nei due versi, firma digitale, confronto, copia di sicurezza, uso senza rete, lettura del testo (OCR), annotazioni, oscuramento, documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
 
 ## Lettura del testo
 - Parte da sola dopo il salvataggio (si spegne dalle Impostazioni), una pagina per volta; si ferma durante la scansione e riprende se l'app viene chiusa.
@@ -24,7 +24,13 @@ PaddleOCR small è stato scartato: con le foto difficili fa più errori del tiny
 - Nel repository c'è solo codice. I campioni in `samples/` sono inventati: **mai documenti veri**, il repository è pubblico.
 - Nessuna richiesta verso altri siti: la impone una Content-Security-Policy.
 
+## Scatto
+- Due motori immagini: uno segue l'anteprima, l'altro prepara le pagine. La miniatura ritagliata e filtrata viene da una copia piccola, la pagina vera arriva dopo.
+- Lo scatto automatico riconosce il foglio nuovo da quello che c'è scritto (`impronta` e `ricorda` in `src/lib/foglio.js`), non dalla posizione. Prova: `FOGLI=50 node scripts/scatti.mjs`. **Limite:** due pagine quasi identiche, scambiate senza che il foglio esca dall'inquadratura, possono sembrare la stessa: si scatta a mano.
+- Bozza: ogni immagine si scrive una volta sola (`z:` nell'archivio `vari`).
+
 ## Annotazioni
+- Il testo si scrive sulla pagina: 8 caratteri, corpo da 4 a 200, grassetto, corsivo, sottolineato, allineamento, qualunque colore. Il carattere entra nel PDF (solo le lettere usate). Testi e note si spostano trascinandoli; gli altri segni si scelgono con un tocco (col tocco lungo in Disegna e Pennarello).
 - Vere annotazioni PDF (evidenzia, sottolinea, barra, disegno, testo, nota): si vedono nelle altre app e si possono modificare o cancellare in seguito. Unisci, Dividi ed Estrai le portano con sé.
 - Evidenzia, sottolinea e barra si agganciano alle parole (servono il testo del PDF o quello letto).
 - Le note si leggono e si cambiano solo nella schermata Annota, non toccandole nel lettore. I PDF firmati o con limiti di modifica si salvano come copia «(annotato)».
@@ -71,4 +77,4 @@ Banco OCR: `python3 scripts/banco-campioni.py`, poi `node scripts/banco-ocr.mjs 
 - `src/web/sw.js`: uso senza rete. Se cambi una libreria in `vendor/`, alza il numero di `MOTORI`
 
 ## Licenza
-AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: node-forge (BSD), jsdiff (BSD), OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, scanic e il modello DocCornerNet per i bordi del foglio (MIT), caratteri Onest, Carlito e Caladea (OFL).
+AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: node-forge (BSD), jsdiff (BSD), OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, scanic e il modello DocCornerNet per i bordi del foglio (MIT), caratteri Onest, Montserrat, Lora, Caveat, Carlito e Caladea (OFL).

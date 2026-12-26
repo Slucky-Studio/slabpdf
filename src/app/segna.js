@@ -1,14 +1,15 @@
 // Schermata per annotare e per oscurare: la stessa pagina, con attrezzi diversi.
 import { $, $$, ui, u, esc, nota, apri, chiudi, mem } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js";
-import { seleziona } from "../lib/pdf-segni.js"; import { piatto } from "../lib/lettura.js";
+import { seleziona } from "../lib/pdf-segni.js"; import { FONT, INTERLINEA, base, fileDi, righe } from "../lib/caratteri.js"; import { piatto } from "../lib/lettura.js";
 let A; export const collegaSegna = (app) => (A = app);
 
 const ATTREZZI = {
-  annota: [["sposta", "mano", "Sposta"], ["evid", "evid", "Evidenzia"], ["sott", "sott", "Sottolinea"], ["barra", "barrato", "Barra"], ["disegno", "matita", "Disegna"], ["testo", "testo", "Testo"], ["nota", "appunto", "Nota"]],
-  oscura: [["sposta", "mano", "Sposta"], ["rett", "riquadro", "Riquadro"], ["penna", "oscura", "Pennarello"], ["parola", "cerca", "Parola"], ["dati", "dati", "Dati tipici"]],
+  annota: [["evid", "evid", "Evidenzia"], ["sott", "sott", "Sottolinea"], ["barra", "barrato", "Barra"], ["disegno", "matita", "Disegna"], ["testo", "testo", "Testo"], ["nota", "appunto", "Nota"]],
+  oscura: [["rett", "riquadro", "Riquadro"], ["penna", "oscura", "Pennarello"], ["parola", "cerca", "Parola"], ["dati", "dati", "Dati tipici"]],
 };
 const CHIARI = [[1, 0.85, 0], [0.45, 0.9, 0.45], [1, 0.55, 0.75], [0.45, 0.8, 1]], VIVI = [[0.06, 0.07, 0.1], [0.85, 0.12, 0.14], [0.05, 0.35, 0.85], [0.05, 0.55, 0.25], [0.95, 0.5, 0]];
+const ARCO = "conic-gradient(#f33,#fb0,#3c3,#0cc,#36f,#c3f,#f33)", esa = (c) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join(""), daEsa = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const css = (c) => `rgb(${c.map((v) => Math.round(v * 255))})`, copia = (x) => JSON.parse(JSON.stringify(x));
 let S = null, giro = 0, serie = 0;
 
@@ -16,7 +17,7 @@ let S = null, giro = 0, serie = 0;
 export async function segna(d, modo) {
   if (!d) return nota("Scegli un documento");
   if (!d.p) return nota("Il documento è protetto: togli prima la password con Sblocca");
-  const io = ++giro; S = null; $("#stela").width = 0; ui.vai("segna"); $("#stit").textContent = modo === "annota" ? "Annota" : "Oscura"; $("#spag").textContent = "Apro il documento"; $("#ssvg").innerHTML = ""; $("#scarta").hidden = true; $("#sopz").innerHTML = $("#satt").innerHTML = "";
+  const io = ++giro; S = null; $("#stela").width = 0; ui.vai("segna"); $("#stit").textContent = modo === "annota" ? "Annota" : "Oscura"; $("#spag").textContent = "Apro il documento"; $("#ssvg").innerHTML = $("#sevid").innerHTML = ""; $("#scarta").hidden = true; $("#slente").hidden = true; $("#sopz").innerHTML = $("#satt").innerHTML = "";
   $("#sfatto").textContent = modo === "annota" ? "Fatto" : "Crea copia oscurata"; $("#sfatto").disabled = true;
   try {
     const r = await chiedi("pdf", "segnaApri", [await AR.leggiFile(d.id)]); if (io !== giro) return;
@@ -25,7 +26,7 @@ export async function segna(d, modo) {
     const vale = bozza && (modo === "oscura" || JSON.stringify(bozza.orig) === JSON.stringify(orig));
     const segni = vale ? bozza.segni : r.pagine.map((p) => (modo === "annota" ? p.segni : []));
     segni.flat().forEach((o) => (o.id = ++serie));
-    S = { d, modo, fermo: r.fermo, b: r.pagine.map((p) => p.b), orig, segni, pag: 0, prima: [], dopo: [], usa: modo === "annota" ? mem.get("segna", "evid") : "rett", col: { evid: 0, sott: 1, barra: 1, disegno: 1, testo: 0, nota: 0 }, s: { disegno: 3, penna: 18 }, sel: null, z: 1, tx: 0, ty: 0, parole: {}, fatto: 0 };
+    S = { d, modo, fermo: r.fermo, b: r.pagine.map((p) => p.b), orig, segni, pag: 0, prima: [], dopo: [], usa: modo !== "annota" ? "rett" : ATTREZZI.annota.some((x) => x[0] === mem.get("segna")) ? mem.get("segna") : "evid", col: { evid: CHIARI[0], sott: VIVI[1], barra: VIVI[1], disegno: VIVI[1], ...mem.get("tinte") }, s: { disegno: 3, penna: 18, ...mem.get("spessori") }, sel: null, z: 1, tx: 0, ty: 0, parole: {}, fatto: 0 };
     $("#scarta").hidden = false; $("#sfatto").disabled = false; attrezzi(); await pagina(Math.min(A.paginaAperta?.(d) || 0, S.b.length - 1));
     if (vale && segni.some((l) => l.length)) nota(modo === "oscura" ? "Ritrovo i segni di prima" : "Ritrovo le modifiche non salvate");
   } catch (e) { if (io === giro) $("#spag").textContent = "Non si apre: " + e.message; }
@@ -38,10 +39,15 @@ const bozza = (s = S) => AR.salvaVario(chiave(s.modo, s.d), s.prima.length ? { s
 async function pagina(i) {
   const s = S; s.pag = i; s.sel = null; s.z = 1; s.tx = s.ty = 0;
   $("#spag").textContent = `Pagina ${i + 1} di ${s.b.length}`; $("#sprima").disabled = !i; $("#sdopo").disabled = i === s.b.length - 1;
-  const [x0, y0, x1, y1] = s.b[i], w = x1 - x0, h = y1 - y0, banco = $("#sbanco"), k = Math.min(banco.clientWidth / w, banco.clientHeight / h), c = $("#scarta");
-  c.style.width = w * k + "px"; c.style.height = h * k + "px"; $("#ssvg").setAttribute("viewBox", `${x0} ${y0} ${w} ${h}`); $("#stela").width = 0; muovi(); disegna(); opzioni();
+  const [x0, y0, x1, y1] = s.b[i]; for (const q of ["#ssvg", "#sevid"]) $(q).setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+  $("#stela").width = 0; disegna(); opzioni(); adatta();
   await dipingi();
   if (s === S && !s.parole[i]) { const l = await chiedi("pdf", "segnaParole", [i]).catch(() => []); if (s === S) s.parole[i] = l; }
+}
+/** La carta riempie il banco; si rifà quando cambiano le opzioni sotto. */
+function adatta() {
+  const [x0, y0, x1, y1] = S.b[S.pag], w = x1 - x0, h = y1 - y0, banco = $("#sbanco"), k = Math.min(banco.clientWidth / w, banco.clientHeight / h), c = $("#scarta");
+  if (!(k > 0)) return; c.style.width = w * k + "px"; c.style.height = h * k + "px"; muovi();
 }
 let largoFatto = 0;
 async function dipingi() {
@@ -70,18 +76,22 @@ function svg(o) {
   if (o.t === "evid") return o.q.map((q) => rett(q, `fill="${c}" rx="2"`)).join("");
   if (o.t === "sott" || o.t === "barra") return o.q.map(([x0, y0, x1, y1]) => { const y = o.t === "sott" ? y1 - (y1 - y0) * 0.08 : (y0 + y1) / 2; return `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${c}" stroke-width="${Math.max(0.8, (y1 - y0) * 0.07)}"/>`; }).join("");
   if (o.t === "disegno") return o.l.map((l) => tratto(l, c, o.s)).join("");
-  if (o.t === "testo") return o.txt.split(/\r\n|\r|\n/).map((t, i) => `<text x="${o.r[0]}" y="${o.r[1] + o.corpo * (0.82 + i * 1.2)}" font-family="Helvetica,Arial,sans-serif" font-size="${o.corpo}" fill="${c}" xml:space="preserve">${esc(t)}</text>`).join("");
+  if (o.t === "testo") {
+    carica(o); const x = o.a === "c" ? (o.r[0] + o.r[2]) / 2 : o.a === "d" ? o.r[2] : o.r[0], a = `x="${x}" text-anchor="${{ c: "middle", d: "end" }[o.a] || "start"}" font-size="${o.corpo}" fill="${c}" xml:space="preserve" style='${stileCss(o)}'`;
+    return righe(o.txt).map((t, i) => `<text y="${o.r[1] + base(o, i)}" ${a}>${esc(t)}</text>`).join("");
+  }
   const [x0, y0] = o.r; return rett([x0, y0, x0 + 20, y0 + 20], `fill="${c}" stroke="#000" stroke-width="1"`) + `<path d="M${x0 + 4} ${y0 + 6}h12M${x0 + 4} ${y0 + 10}h12M${x0 + 4} ${y0 + 14}h8" stroke="#000" stroke-width="1.4" fill="none"/>`;
 }
 function disegna(bozzetto) {
-  if (!S) return; const l = S.segni[S.pag], sel = l.find((o) => o.id === S.sel);
-  let h = l.map(svg).join("") + (bozzetto ? svg(bozzetto) : "");
+  if (!S) return; const l = S.segni[S.pag].filter((o) => o.id !== E?.o?.id), sel = l.find((o) => o.id === S.sel), tutti = bozzetto ? [...l, bozzetto] : l, sotto = (o) => o.t === "evid";
+  $("#sevid").innerHTML = tutti.filter(sotto).map(svg).join(""); // solo l'evidenziatore si fonde con la pagina: testi e disegni restano del loro colore
+  let h = tutti.filter((o) => !sotto(o)).map(svg).join("");
   if (sel) { const [x0, y0, x1, y1] = ingombro(sel), m = 4 * perPunto(); h += rett([x0 - m, y0 - m, x1 + m, y1 + m], `fill="none" stroke="#0a6bd6" stroke-width="${2 * perPunto()}" stroke-dasharray="${6 * perPunto()}"`); }
   $("#ssvg").innerHTML = h; $("#sindietro").disabled = !S.prima.length; $("#savanti").disabled = !S.dopo.length;
   if (S.modo === "oscura") { const n = S.segni.flat().length; $("#sfatto").textContent = n ? `Crea copia oscurata (${n === 1 ? "1 segno" : n + " segni"})` : "Crea copia oscurata"; $("#sfatto").disabled = !n; }
 }
 /** Ogni cambiamento passa di qui, così si può annullare. */
-function cambia(f) { S.prima.push(copia(S.segni)); if (S.prima.length > 80) S.prima.shift(); S.dopo = []; f(S.segni[S.pag]); disegna(); opzioni(); bozza(); }
+function cambia(f, s = S) { s.prima.push(copia(s.segni)); if (s.prima.length > 80) s.prima.shift(); s.dopo = []; f(s.segni[s.pag]); if (s === S) { disegna(); opzioni(); } bozza(s); }
 const torna = (da, a) => () => { if (!S || !S[da].length) return; S[a].push(copia(S.segni)); S.segni = S[da].pop(); S.sel = null; disegna(); opzioni(); bozza(); };
 function colpito(o, [x, y], tol) {
   const vicino = (l, s) => l.some(([ax, ay], i) => { const [bx, by] = l[i + 1] || [ax, ay], vx = bx - ax, vy = by - ay, q = vx * vx + vy * vy, t = q ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / q)) : 0; return Math.hypot(x - ax - t * vx, y - ay - t * vy) <= s / 2 + tol; });
@@ -97,23 +107,25 @@ function sposta(o, dx, dy) {
 /* ---- dita ---- */
 const dita = new Map(); let az = null, pizzico = null;
 function giu(e) {
-  if (!S || e.target.closest("button")) return; e.preventDefault(); try { $("#sbanco").setPointerCapture(e.pointerId); } catch {}
+  if (!S || e.target.closest("button,textarea")) return; e.preventDefault(); if (E) return void chiudiTesto(); try { $("#sbanco").setPointerCapture(e.pointerId); } catch {}
   dita.set(e.pointerId, [e.clientX, e.clientY]);
-  if (dita.size === 2) { az = null; disegna(); const [a, b] = [...dita.values()]; pizzico = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: S.z, tx: S.tx, ty: S.ty }; return; }
+  if (dita.size === 2) { az = null; $("#slente").hidden = true; disegna(); const [a, b] = [...dita.values()]; pizzico = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: S.z, tx: S.tx, ty: S.ty }; return; }
   if (dita.size > 2) return;
-  const p = punto(e), u0 = S.usa, da = { p, x: e.clientX, y: e.clientY, mosso: false };
-  if (u0 === "sposta") { const o = [...S.segni[S.pag]].reverse().find((z) => colpito(z, p, 9 * perPunto())); S.sel = o?.id ?? null; az = o ? { ...da, t: "muovi", o: copia(o) } : { ...da, t: "scorri", tx: S.tx, ty: S.ty }; disegna(); opzioni(); }
-  else if (u0 === "disegno" || u0 === "penna") { az = { ...da, t: "tratto", l: [p] }; disegna(nuovoTratto()); }
-  else if (u0 === "rett" || u0 === "evid" || u0 === "sott" || u0 === "barra") { az = { ...da, t: u0 === "rett" ? "rett" : "sel" }; az.fino = p; }
-  else if (u0 === "testo" || u0 === "nota") az = { ...da, t: "tocco" };
-  else az = { ...da, t: "scorri", tx: S.tx, ty: S.ty };
+  const p = punto(e), u0 = S.usa, da = { p, x: e.clientX, y: e.clientY, mosso: false }, l = [...S.segni[S.pag]].reverse(), tol = 9 * perPunto(), libero = u0 === "disegno" || u0 === "penna";
+  // Un testo (o una nota) si prende toccandolo e si trascina, con qualunque attrezzo; gli altri segni dopo averli scelti con un tocco.
+  const era = l.find((z) => z.id === S.sel && colpito(z, p, tol)), o = era || (!libero && l.find((z) => (z.t === "testo" || z.t === "nota") && colpito(z, p, tol)));
+  if (o) { az = { ...da, t: "muovi", o: copia(o), era: !!era }; if (!era) { S.sel = o.id; disegna(); opzioni(); } return; }
+  if (S.sel !== null) { S.sel = null; da.lascia = true; disegna(); opzioni(); }
+  if (libero) { az = { ...da, t: "tratto", l: [p] }; disegna(nuovoTratto()); ingrandisci(p); const io = az; setTimeout(() => { if (az !== io || io.mosso || pizzico) return; const z = l.find((q) => colpito(q, p, tol)); if (!z) return; navigator.vibrate?.(10); $("#slente").hidden = true; S.sel = z.id; az = { ...da, t: "muovi", o: copia(z), era: true, preso: true }; disegna(); opzioni(); }, 480); }
+  else if (u0 === "rett" || u0 === "evid" || u0 === "sott" || u0 === "barra") az = { ...da, t: u0 === "rett" ? "rett" : "sel", fino: p };
+  else az = { ...da, t: "tocco", tx: S.tx, ty: S.ty };
 }
-const nuovoTratto = () => (S.modo === "oscura" ? { id: 0, s: S.s.penna, l: [az.l] } : { id: 0, t: "disegno", c: VIVI[S.col.disegno], s: S.s.disegno, l: [az.l] });
+const nuovoTratto = () => (S.modo === "oscura" ? { id: 0, s: S.s.penna, l: [az.l] } : { id: 0, t: "disegno", c: S.col.disegno, s: S.s.disegno, l: [az.l] });
 function scelto() {
   if (az.t === "rett") { const [a, b] = [az.p, az.fino]; return { id: 0, r: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] }; }
   let q = seleziona(S.parole[S.pag] || [], az.p, az.fino);
   if (!q.length && az.mosso) { const [a, b] = [az.p, az.fino], y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]), m = Math.max(0, 14 - (y1 - y0)) / 2; q = [[Math.min(a[0], b[0]), y0 - m, Math.max(a[0], b[0]), y1 + m]]; } // senza testo: una fascia dove passa il dito
-  return q.length ? { id: 0, t: S.usa, c: (S.usa === "evid" ? CHIARI : VIVI)[S.col[S.usa]], q } : null;
+  return q.length ? { id: 0, t: S.usa, c: S.col[S.usa], q } : null;
 }
 function intanto(e) {
   if (!S || !dita.has(e.pointerId)) return; e.preventDefault(); dita.set(e.pointerId, [e.clientX, e.clientY]);
@@ -122,45 +134,126 @@ function intanto(e) {
     S.z = z; S.tx = (a[0] + b[0]) / 2 - cx - (pizzico.x - cx - pizzico.tx) * k; S.ty = (a[1] + b[1]) / 2 - cy - (pizzico.y - cy - pizzico.ty) * k; return muovi();
   }
   if (!az) return; const p = punto(e); if (Math.hypot(e.clientX - az.x, e.clientY - az.y) > 5) az.mosso = true;
-  if (az.t === "tratto") { const q = az.l[az.l.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > perPunto()) az.l.push(p.map((v) => Math.round(v * 10) / 10)); disegna(nuovoTratto()); }
-  else if (az.t === "rett" || az.t === "sel") { az.fino = p; disegna(scelto()); }
+  if (az.t === "tratto") { const q = az.l[az.l.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > perPunto()) az.l.push(p.map((v) => Math.round(v * 10) / 10)); disegna(nuovoTratto()); ingrandisci(p); }
+  else if (az.t === "rett" || az.t === "sel") { az.fino = p; disegna(scelto()); if (az.t === "rett" && az.mosso) ingrandisci(p); }
   else if (az.t === "muovi" && az.mosso) { const o = copia(az.o); sposta(o, p[0] - az.p[0], p[1] - az.p[1]); az.nuovo = o; const l = S.segni[S.pag], j = l.findIndex((z) => z.id === o.id), vero = l[j]; l[j] = o; disegna(); l[j] = vero; }
-  else if (az.t === "scorri") { S.tx = az.tx + e.clientX - az.x; S.ty = az.ty + e.clientY - az.y; muovi(); }
+  else if (az.t === "tocco" && az.mosso) { S.tx = az.tx + e.clientX - az.x; S.ty = az.ty + e.clientY - az.y; muovi(); }
 }
 function su(e) {
-  if (!S || !dita.delete(e.pointerId)) return;
+  if (!S || !dita.delete(e.pointerId)) return; $("#slente").hidden = true;
   if (pizzico) { if (!dita.size) { pizzico = null; dipingi(); disegna(); } return; }
   const a = az; if (!a) return; if (e.type === "pointercancel") { az = null; return disegna(); }
   if (a.t === "tratto") { const o = nuovoTratto(); o.id = ++serie; cambia((l) => l.push(o)); }
-  else if (a.t === "rett") { const o = scelto(); if (o.r[2] - o.r[0] > 3 && o.r[3] - o.r[1] > 3) { o.id = ++serie; cambia((l) => l.push(o)); } else disegna(); }
+  else if (a.t === "rett") { const o = scelto(); if (o.r[2] - o.r[0] > 3 && o.r[3] - o.r[1] > 3) { o.id = ++serie; cambia((l) => l.push(o)); } else if (!a.mosso) scegli(a); else disegna(); }
+  else if (a.t === "sel" && !a.mosso && scegli(a, true)); // un tocco su un segno lo sceglie
   else if (a.t === "sel") { const o = scelto(); if (o) { o.id = ++serie; cambia((l) => l.push(o)); } else disegna(); }
   else if (a.t === "muovi" && a.nuovo) cambia((l) => (l[l.findIndex((z) => z.id === a.nuovo.id)] = a.nuovo));
-  else if (a.t === "tocco" && !a.mosso) { const o = [...S.segni[S.pag]].reverse().find((z) => z.t === S.usa && colpito(z, a.p, 6 * perPunto())); scrivi(S.usa, a.p, o); }
+  else if (a.t === "muovi" && a.era && !a.preso && (a.o.t === "testo" || a.o.t === "nota")) scrivi(a.o.t, a.p, S.segni[S.pag].find((z) => z.id === a.o.id)); // già scelto: un altro tocco lo apre
+  else if (a.t === "tocco" && !a.mosso && !a.lascia && !scegli(a, true)) scrivi(S.usa, a.p);
   az = null;
 }
-
-/* ---- testo e note ---- */
-const CORPI = [11, 14, 20];
-/** Va a capo da solo, così la scritta nel PDF ha le stesse righe che si vedono qui. */
-function impagina(txt, corpo, max) {
-  const g = document.createElement("canvas").getContext("2d"); g.font = `${corpo}px Helvetica, Arial`;
-  const righe = txt.split("\n").flatMap((r) => { const out = [""]; for (const w of r.split(" ")) { const k = out.length - 1, n = out[k] ? out[k] + " " + w : w; if (g.measureText(n).width <= max || !out[k]) out[k] = n; else out.push(w); } return out; });
-  return { txt: righe.join("\n"), w: Math.max(...righe.map((r) => g.measureText(r).width)) * 1.05 + 8, h: righe.length * corpo * 1.2 + 4 };
+/** Un tocco sopra un segno lo sceglie: poi si trascina, si cambia di colore o si elimina. */
+function scegli(a, zitto) { const o = [...S.segni[S.pag]].reverse().find((z) => colpito(z, a.p, 6 * perPunto())); if (o) { S.sel = o.id; opzioni(); } if (o || !zitto) disegna(); return !!o; }
+/** La stessa lente dei bordi: lontana dal dito, mostra la pagina e il nero che si sta mettendo. */
+function ingrandisci(p) {
+  const t = $("#stela"); if (S.modo !== "oscura" || !t.width) return; const c = $("#slente"), L = 260, z = (130 / 2.6) * perPunto(), x = c.getContext("2d"), [x0, y0, x1, y1] = S.b[S.pag], q = t.width / (x1 - x0), k = L / z;
+  c.width = c.height = L; x.fillStyle = "#10161f"; x.fillRect(0, 0, L, L); x.imageSmoothingQuality = "high"; x.drawImage(t, (p[0] - z / 2 - x0) * q, (p[1] - z / 2 - y0) * q, z * q, z * q, 0, 0, L, L);
+  x.setTransform(k, 0, 0, k, L / 2 - p[0] * k, L / 2 - p[1] * k); x.lineCap = x.lineJoin = "round"; const nuovo = az.t === "rett" ? scelto() : nuovoTratto();
+  for (const o of [...S.segni[S.pag], nuovo]) { x.globalAlpha = 0.7; x.fillStyle = x.strokeStyle = "#000"; if (o.r) x.fillRect(o.r[0], o.r[1], o.r[2] - o.r[0], o.r[3] - o.r[1]); else for (const l of o.l) { x.lineWidth = o.s; x.beginPath(); l.forEach(([a, b], i) => x[i ? "lineTo" : "moveTo"](a, b)); if (l.length === 1) x.lineTo(l[0][0] + 0.01, l[0][1]); x.stroke(); } }
+  x.globalAlpha = 1; x.strokeStyle = "#3a97f4"; x.lineWidth = 4 / k; x.beginPath(); if (nuovo.r) x.rect(nuovo.r[0], nuovo.r[1], nuovo.r[2] - nuovo.r[0], nuovo.r[3] - nuovo.r[1]); else x.arc(p[0], p[1], nuovo.s / 2, 0, 7); x.stroke();
+  const B = $("#sbanco").getBoundingClientRect(), R = $("#scarta").getBoundingClientRect(), sx = R.left + ((p[0] - x0) / (x1 - x0)) * R.width - B.left < B.width / 2, su_ = R.top + ((p[1] - y0) / (y1 - y0)) * R.height - B.top < B.height / 2;
+  c.hidden = false; c.style.left = sx ? "auto" : "8px"; c.style.right = sx ? "8px" : "auto"; c.style.top = su_ ? "auto" : "8px"; c.style.bottom = su_ ? "8px" : "auto";
 }
+
+/* ---- testo: si scrive direttamente sulla pagina ---- */
+const CORPI = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72, 96];
+const stileCss = (o) => `font-family:${(FONT[o.f] || FONT.Arial).css};font-weight:${o.b ? 700 : 400};font-style:${o.i ? "italic" : "normal"};text-decoration:${o.u ? "underline" : "none"}`;
+const caricati = new Map();
+/** I caratteri dell'anteprima sono gli stessi file che finiranno nel PDF. */
+function carica(o) {
+  const n = fileDi(o); if (!n) return null; if (caricati.has(n)) return caricati.get(n);
+  const f = new FontFace(o.f, `url(${new URL(`vendor/office/${n}.ttf`, document.baseURI).href})`, { weight: o.b ? "700" : "400", style: n.endsWith("I") ? "italic" : "normal" });
+  const p = f.load().then(() => { document.fonts.add(f); if (S) { disegna(); if (E) crescere(); } }).catch(() => { caricati.delete(n); }); caricati.set(n, p); return p;
+}
+/** Va a capo da solo, così la scritta nel PDF ha le stesse righe che si vedono qui. */
+function impagina(txt, o, max) {
+  const g = document.createElement("canvas").getContext("2d"); g.font = `${o.i ? "italic " : ""}${o.b ? 700 : 400} ${o.corpo * 4}px ${(FONT[o.f] || FONT.Arial).css}`; const largo = (t) => g.measureText(t).width / 4;
+  const l = righe(txt).flatMap((r) => { const out = [""]; for (let w of r.split(" ")) { const k = out.length - 1, n = out[k] || k ? (out[k] ? out[k] + " " + w : w) : w; if (largo(n) <= max) { out[k] = n; continue; } if (out[k]) out.push(""); while (largo(w) > max && w.length > 1) { let j = w.length - 1; while (j > 1 && largo(w.slice(0, j)) > max) j--; out[out.length - 1] = w.slice(0, j); out.push(""); w = w.slice(j); } out[out.length - 1] = w; } return out; });
+  return { txt: l.join("\n"), w: Math.max(...l.map(largo)) + 1, h: l.length * o.corpo * INTERLINEA, piene: l.length > righe(txt).length };
+}
+let E = null; // testo in scrittura: { s, o, st, x, y, max, riga }
+function scriviTesto(p, o) {
+  const s = S, [x0, y0, x1] = s.b[s.pag], st = o ? { f: o.f || "Arial", b: !!o.b, i: !!o.i, u: !!o.u, a: o.a || "s", corpo: o.corpo, c: o.c } : { f: "Arial", b: false, i: false, u: false, a: "s", corpo: 14, c: VIVI[0], ...mem.get("stile") };
+  const y = o ? o.r[1] : Math.max(y0, p[1] - st.corpo * 0.6), x = o ? o.r[0] : Math.max(x0, Math.min(p[0], x1 - 60));
+  E = { s, o, st, x, y, prima: { z: s.z, tx: s.tx, ty: s.ty }, riga: "colori" }; E.max = Math.max(60, x1 - x - 8, o ? o.r[2] - o.r[0] : 0);
+  s.sel = null; $("#segna").classList.add("scrive"); $("#stit").textContent = "Testo"; $("#stvia").style.visibility = o ? "" : "hidden";
+  const t = document.createElement("textarea"); t.id = "stx"; t.value = o ? o.g ?? righe(o.txt).join("\n") : ""; t.maxLength = 2000; t.setAttribute("aria-label", "Testo da scrivere"); t.setAttribute("autocapitalize", "sentences"); t.spellcheck = false; $("#scarta").append(t);
+  t.oninput = crescere; disegna(); formato(); crescere(); t.focus({ preventScroll: true }); if (o) t.setSelectionRange(t.value.length, t.value.length);
+}
+/** Il riquadro segue il testo; la pagina si avvicina quanto basta per leggere bene. */
+function crescere() {
+  if (!E) return; const t = $("#stx"), { st } = E, [x0, y0, x1, y1] = E.s.b[E.s.pag], c = $("#scarta"), k = parseFloat(c.style.width) / (x1 - x0), px = st.corpo * k, F = Math.max(16, px), sc = px / F; // sotto i 16px iOS ingrandirebbe tutta la pagina
+  carica(st); E.m = impagina(t.value || " ", st, E.max); const w = E.m.piene ? E.max : Math.max(E.m.w, st.corpo * 0.6);
+  // centrato e a destra crescono dal lato giusto, senza uscire dalla pagina
+  E.w = w; E.sx = E.o && st.a !== "s" ? Math.max(x0, st.a === "c" ? (E.o.r[0] + E.o.r[2] - w) / 2 : E.o.r[2] - w) : E.x;
+  t.style.cssText = `${stileCss(st)};color:${css(st.c)};text-align:${{ s: "left", c: "center", d: "right" }[st.a]};font-size:${F}px;line-height:${INTERLINEA};left:${(E.sx - x0) * k}px;top:${(E.y - y0) * k}px;width:${((w + st.corpo * 0.12) * k) / sc}px;height:${(E.m.h * k) / sc}px;transform:scale(${sc})`;
+  t.style.setProperty("--b", 1.5 / (sc * E.s.z) + "px"); inquadra(k);
+}
+function inquadra(k) {
+  const s = E.s, B = $("#sbanco"), c = $("#scarta"), [x0, y0, x1, y1] = s.b[s.pag]; if (!B.clientHeight) return;
+  s.z = Math.max(E.prima.z, Math.min(3, 19 / (E.st.corpo * k))); const W = c.offsetWidth * s.z, H = c.offsetHeight * s.z, l = (B.clientWidth - W) / 2, a = (c.offsetTop - B.offsetTop || (B.clientHeight - c.offsetHeight) / 2) + (c.offsetHeight - H) / 2;
+  const sx = (E.sx - x0) * k * s.z, w = E.w * k * s.z, su = (E.y - y0) * k * s.z, h = E.m.h * k * s.z;
+  s.tx = W <= B.clientWidth ? 0 : Math.max(B.clientWidth - W - l - 14, Math.min(14 - l, (w < B.clientWidth - 40 ? (B.clientWidth - w) / 2 : 20) - sx - l));
+  s.ty = Math.min(B.clientHeight * 0.3, B.clientHeight - h - 20) - su - a;
+  c.style.transform = `translate(${s.tx}px,${s.ty}px) scale(${s.z})`; clearTimeout(E.nitida); E.nitida = setTimeout(() => S === s && dipingi(), 250);
+}
+/** Barra del formato, sopra la tastiera: i tocchi non tolgono il cursore dal testo. */
+function formato() {
+  const { st } = E, o = $("#sopz"), b = (k, t, on, nome) => `<button data-fo="${k}" aria-pressed="${!!on}" aria-label="${nome}">${t}</button>`, ALL = { s: ["M4 6h16M4 12h10M4 18h13", "A sinistra"], c: ["M4 6h16M7 12h10M5.500 18h13", "Al centro"], d: ["M4 6h16M10 12h10M7 18h13", "A destra"] };
+  o.innerHTML = `<div class="fo"><button data-fo="font" class="fnome" aria-pressed="${E.riga === "font"}" style='font-family:${(FONT[st.f] || FONT.Arial).css}'>${st.f}</button><div class="fcorpo"><button data-fo="meno" aria-label="Più piccolo">−</button><button data-fo="corpi" aria-pressed="${E.riga === "corpi"}" aria-label="Grandezza">${st.corpo}</button><button data-fo="piu" aria-label="Più grande">+</button></div>${b("b", "<b>G</b>", st.b, "Grassetto")}${FONT[st.f]?.dritto ? "" : b("i", "<i>C</i>", st.i, "Corsivo")}${b("u", "<u>S</u>", st.u, "Sottolineato")}${b("a", `<svg viewBox="0 0 24 24"><path d="${ALL[st.a][0]}"/></svg>`, false, ALL[st.a][1])}</div>`
+    + `<div class="fo2">${E.riga === "font" ? Object.entries(FONT).map(([n, f]) => `<button data-font="${n}" aria-pressed="${n === st.f}" style='font-family:${f.css}'>${n}</button>`).join("") : E.riga === "corpi" ? CORPI.map((c) => `<button data-corpo="${c}" aria-pressed="${c === st.corpo}">${c}</button>`).join("") : tinte(VIVI, st.c)}</div>`;
+  if (E.riga === "font") for (const n of Object.keys(FONT)) carica({ f: n });
+  o.querySelector(".fo2 [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  const cambiato = () => { mem.set("stile", E.st); formato(); crescere(); };
+  o.querySelectorAll("button").forEach((x) => (x.onpointerdown = (e) => e.preventDefault()));
+  o.querySelectorAll("[data-fo]").forEach((x) => (x.onclick = () => {
+    const k = x.dataset.fo; if (k === "font" || k === "corpi") { E.riga = E.riga === k ? "colori" : k; return formato(); }
+    if (k === "meno") st.corpo = Math.max(4, st.corpo - 1); else if (k === "piu") st.corpo = Math.min(200, st.corpo + 1); else if (k === "a") st.a = { s: "c", c: "d", d: "s" }[st.a]; else st[k] = !st[k]; cambiato();
+  }));
+  o.querySelectorAll("[data-font]").forEach((x) => (x.onclick = () => { st.f = x.dataset.font; if (FONT[st.f].dritto) st.i = false; cambiato(); }));
+  o.querySelectorAll("[data-corpo]").forEach((x) => (x.onclick = () => { st.corpo = +x.dataset.corpo; cambiato(); }));
+  legaTinte(o, VIVI, (c, vivo) => { st.c = c; if (vivo) { mem.set("stile", st); crescere(); } else cambiato(); });
+}
+/** Finito di scrivere: il testo entra nella pagina. Vuoto = niente, o eliminato se c'era. */
+function chiudiTesto(elimina) {
+  const e = E; if (!e) return; const t = $("#stx"), v = elimina ? "" : t.value.replace(/\s+$/, ""), { s, o, st } = e, [x0, y0, x1, y1] = s.b[s.pag]; E = null; clearTimeout(e.nitida); t.remove(); $("#segna").classList.remove("scrive"); $("#stit").textContent = "Annota"; Object.assign(s, e.prima);
+  if (S !== s && !s.chiude) return;
+  if (!v.trim()) { if (o) cambia(() => (s.segni[s.pag] = s.segni[s.pag].filter((z) => z.id !== o.id)), s); }
+  else {
+    const m = impagina(v, st, e.max), sx = o && st.a !== "s" ? e.sx : e.x, px = Math.max(x0, Math.min(sx, x1 - m.w)), py = Math.max(y0, Math.min(e.y, y1 - m.h)), n = { t: "testo", ...st, r: [px, py, px + m.w, py + m.h], txt: m.txt, ...(m.txt !== v && { g: v }), id: o?.id ?? ++serie };
+    const uguale = o && ["f", "b", "i", "u", "a", "corpo", "txt"].every((k) => (o[k] ?? { f: "Arial", a: "s", b: false, i: false, u: false }[k]) === n[k]) && css(o.c) === css(n.c);
+    if (!uguale) cambia((l) => (o ? (l[l.findIndex((z) => z.id === o.id)] = n) : l.push(n)), s);
+  }
+  if (S === s) { attrezzi(); disegna(); opzioni(); adatta(); dipingi(); }
+}
+/* ---- colori: i cinque di base e quello che vuoi ---- */
+const tinte = (l, ora) => { const i = l.findIndex((c) => css(c) === css(ora)); return `<div class="tinte">${l.map((c, j) => `<button data-k="${j}" aria-pressed="${i === j}" aria-label="Colore ${j + 1}" style="--t:${css(c)}"></button>`).join("")}<label class="tinta" data-suo="${i < 0}" style="--t:${i < 0 ? css(ora) : "transparent"};--arco:${ARCO}"><input type="color" value="${esa(ora)}" aria-label="Scegli un altro colore"></label></div>`; };
+function legaTinte(o, l, f) {
+  o.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => f(l[+b.dataset.k])));
+  const i = o.querySelector("input[type=color]"); if (!i) return; const z = i.parentElement;
+  i.oninput = () => { z.style.setProperty("--t", i.value); z.dataset.suo = true; o.querySelectorAll("[data-k]").forEach((b) => b.setAttribute("aria-pressed", false)); f(daEsa(i.value), true); }; i.onchange = () => f(daEsa(i.value));
+}
+/* ---- note ---- */
 function scrivi(tipo, p, o) {
-  const s = S; let corpo = o?.corpo || mem.get("corpo", 14), col = o ? VIVI.findIndex((c) => css(c) === css(o.c)) : s.col.testo;
-  apri(tipo === "testo" ? "Testo" : "Nota", `<textarea class="scrivi alta" id="stx" rows="4" maxlength="1000" aria-label="${tipo === "testo" ? "Testo da scrivere" : "Testo della nota"}">${esc(o?.txt?.replace(/\r\n?/g, "\n") || "")}</textarea>${tipo === "testo" ? `<div class="segm" id="scorpo">${CORPI.map((c, i) => `<button data-c="${c}" aria-pressed="${c === corpo}">${["Piccolo", "Medio", "Grande"][i]}</button>`).join("")}</div><div class="tinte">${VIVI.map((c, i) => `<button data-k="${i}" aria-pressed="${i === col}" aria-label="Colore ${i + 1}" style="--t:${css(c)}"></button>`).join("")}</div>` : ""}<button class="pieno grande" id="stok">${o ? "Salva" : "Aggiungi"}</button>${o ? '<button class="lastra grande" id="stvia" style="margin-top:12px">Elimina</button>' : ""}`, (f) => {
-    f.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { corpo = +b.dataset.c; f.querySelectorAll("[data-c]").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
-    f.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { col = +b.dataset.k; f.querySelectorAll("[data-k]").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
-    if (o) $("#stvia").onclick = () => { chiudi(); if (S === s) cambia(() => (s.segni[s.pag] = s.segni[s.pag].filter((z) => z.id !== o.id))); };
-    $("#stok").onclick = () => {
-      const v = $("#stx").value.trim(); if (!v) return nota("Scrivi qualcosa"); chiudi(); if (S !== s) return;
-      const [x0, y0, x1, y1] = s.b[s.pag], x = o ? o.r[0] : p[0], y = o ? o.r[1] : p[1]; let n;
-      if (tipo === "nota") n = { t: "nota", c: [1, 0.8, 0], r: o?.r || [x - 10, y - 10, x + 10, y + 10], txt: v };
-      else { mem.set("corpo", corpo); s.col.testo = Math.max(0, col); const m = impagina(v, corpo, Math.max(80, x1 - x - 12)), px = Math.max(x0, Math.min(x, x1 - m.w)), py = Math.max(y0, Math.min(o ? y : y - corpo * 0.6, y1 - m.h)); n = { t: "testo", c: col < 0 ? o.c : VIVI[col], corpo, r: [px, py, px + m.w, py + m.h], txt: m.txt }; }
-      n.id = o?.id ?? ++serie; cambia((l) => (o ? (l[l.findIndex((z) => z.id === o.id)] = n) : l.push(n)));
+  if (tipo === "testo") return scriviTesto(p, o);
+  const s = S;
+  apri("Nota", `<textarea class="scrivi alta" id="snx" rows="4" maxlength="1000" aria-label="Testo della nota">${esc(o?.txt?.replace(/\r\n?/g, "\n") || "")}</textarea><button class="pieno grande" id="snok">${o ? "Salva" : "Aggiungi"}</button>${o ? '<button class="lastra grande" id="snvia" style="margin-top:12px">Elimina</button>' : ""}`, () => {
+    if (o) $("#snvia").onclick = () => { chiudi(); if (S === s) cambia(() => { s.segni[s.pag] = s.segni[s.pag].filter((z) => z.id !== o.id); s.sel = null; }); };
+    $("#snok").onclick = () => {
+      const v = $("#snx").value.trim(); if (!v) return nota("Scrivi qualcosa"); chiudi(); if (S !== s) return;
+      const n = { t: "nota", c: [1, 0.8, 0], r: o?.r || [p[0] - 10, p[1] - 10, p[0] + 10, p[1] + 10], txt: v, id: o?.id ?? ++serie }; cambia((l) => (o ? (l[l.findIndex((z) => z.id === o.id)] = n) : l.push(n)));
     };
-    $("#stx").focus();
+    $("#snx").focus();
   });
 }
 
@@ -200,23 +293,23 @@ function attrezzi() {
   $("#satt").innerHTML = ATTREZZI[S.modo].map(([k, i, n]) => `<button data-u="${k}" aria-pressed="${k === S.usa}">${u(i)}<span>${n}</span></button>`).join("");
   $$("#satt button").forEach((b) => (b.onclick = () => {
     const k = b.dataset.u; if (k === "parola") return cercaParola(); if (k === "dati") return cercaDati();
-    S.usa = k; S.sel = null; if (S.modo === "annota" && k !== "sposta") mem.set("segna", k); $$("#satt button").forEach((x) => x.setAttribute("aria-pressed", x === b)); disegna(); opzioni();
+    S.usa = k; S.sel = null; if (S.modo === "annota") mem.set("segna", k); $$("#satt button").forEach((x) => x.setAttribute("aria-pressed", x === b)); disegna(); opzioni();
   }));
 }
 function opzioni() {
-  const o = $("#sopz"), k = S.usa, sel = S.segni[S.pag].find((z) => z.id === S.sel), aiuto = (t) => `<p>${t}</p>`;
-  const tinte = (l) => `<div class="tinte">${l.map((c, i) => `<button data-k="${i}" aria-pressed="${i === S.col[k]}" aria-label="Colore ${i + 1}" style="--t:${css(c)}"></button>`).join("")}</div>`;
-  const misura = (max, min) => `<label class="misura"><i style="--d:${Math.max(3, Math.min(30, S.s[k] / perPunto()))}px"></i><input type="range" min="${min}" max="${max}" value="${S.s[k]}" aria-label="Grandezza"></label>`;
-  if (k === "sposta") o.innerHTML = sel ? `<div class="segm">${sel.t === "testo" || sel.t === "nota" ? '<button id="smod">Modifica</button>' : ""}<button id="svia">Elimina</button></div>` : aiuto("Tocca un segno per spostarlo o cancellarlo. Con due dita ingrandisci.");
-  else if (k === "evid") o.innerHTML = tinte(CHIARI);
-  else if (k === "sott" || k === "barra") o.innerHTML = tinte(VIVI);
-  else if (k === "disegno") o.innerHTML = tinte(VIVI) + misura(16, 1);
+  if (E) return; const o = $("#sopz"), k = S.usa, sel = S.segni[S.pag].find((z) => z.id === S.sel), aiuto = (t) => `<p>${t}</p>`, lista = (t) => (t === "evid" ? CHIARI : VIVI);
+  const misura = (max, min) => `<label class="misura"><b>Spessore</b><input type="range" min="${min}" max="${max}" value="${S.s[k]}" aria-label="Spessore"><em>${S.s[k]}</em></label>`;
+  if (sel) {
+    const scrive = sel.t === "testo" || sel.t === "nota"; o.innerHTML = `${sel.c && !scrive ? tinte(lista(sel.t), sel.c) : ""}<div class="segm">${scrive ? '<button id="smod">Modifica</button>' : ""}<button id="svia">Elimina</button></div>`;
+    if (sel.c && !scrive) legaTinte(o, lista(sel.t), (c, vivo) => { if (!vivo) cambia((l) => { const z = l.find((q) => q.id === sel.id); if (z) { z.c = c; delete z.k; } }); });
+    $("#svia").onclick = () => cambia(() => { S.segni[S.pag] = S.segni[S.pag].filter((z) => z.id !== S.sel); S.sel = null; }); if (scrive) $("#smod").onclick = () => scrivi(sel.t, sel.r, sel); return;
+  }
+  if (k === "evid" || k === "sott" || k === "barra") o.innerHTML = tinte(lista(k), S.col[k]);
+  else if (k === "disegno") o.innerHTML = tinte(VIVI, S.col.disegno) + misura(24, 1);
   else if (k === "penna") o.innerHTML = misura(48, 4);
-  else o.innerHTML = aiuto(k === "rett" ? "Trascina il dito sopra quello che vuoi coprire." : k === "testo" ? "Tocca il punto in cui scrivere." : "Tocca il punto a cui agganciare la nota.");
-  o.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { S.col[k] = +b.dataset.k; o.querySelectorAll("[data-k]").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
-  const r = o.querySelector("input[type=range]"); if (r) r.oninput = () => { S.s[k] = +r.value; r.previousElementSibling.style.setProperty("--d", Math.max(3, Math.min(30, S.s[k] / perPunto())) + "px"); };
-  if ($("#svia")) $("#svia").onclick = () => cambia(() => { S.segni[S.pag] = S.segni[S.pag].filter((z) => z.id !== S.sel); S.sel = null; });
-  if ($("#smod")) $("#smod").onclick = () => scrivi(sel.t, sel.r, sel);
+  else o.innerHTML = aiuto(k === "rett" ? "Trascina il dito sopra quello che vuoi coprire." : k === "testo" ? "Tocca dove vuoi scrivere. Un testo già messo si sposta trascinandolo." : "Tocca il punto a cui agganciare la nota.");
+  legaTinte(o, lista(k), (c, vivo) => { S.col[k] = c; mem.set("tinte", S.col); if (!vivo) opzioni(); });
+  const r = o.querySelector("input[type=range]"); if (r) r.oninput = () => { S.s[k] = +r.value; r.nextElementSibling.textContent = r.value; mem.set("spessori", S.s); };
 }
 
 /* ---- salvare ---- */
@@ -235,7 +328,7 @@ async function salva(s) {
   nota("Salvato");
 }
 ui.esce.segna = () => {
-  const s = S; S = null; ++giro; dita.clear(); az = pizzico = null;
+  if (E) { S.chiude = true; chiudiTesto(); } const s = S; S = null; ++giro; dita.clear(); az = pizzico = null;
   const poi = () => chiedi("pdf", "segnaChiudi").catch(() => {});
   if (!s || s.modo !== "annota" || s.fatto) return poi();
   salva(s).catch((e) => nota("Non salvato: " + e.message + ". Le modifiche ti aspettano se riapri Annota")).finally(() => { if (!S) poi(); });
@@ -269,5 +362,7 @@ export function avviaSegna() {
   const b = $("#sbanco"); b.addEventListener("pointerdown", giu); b.addEventListener("pointermove", intanto); b.addEventListener("pointerup", su); b.addEventListener("pointercancel", su);
   $("#sprima").onclick = () => S && S.pag > 0 && pagina(S.pag - 1); $("#sdopo").onclick = () => S && S.pag < S.b.length - 1 && pagina(S.pag + 1);
   $("#sindietro").onclick = torna("prima", "dopo"); $("#savanti").onclick = torna("dopo", "prima");
+  $("#stok").onclick = () => chiudiTesto(); $("#stvia").onclick = () => chiudiTesto(true); for (const q of ["#stok", "#stvia"]) $(q).onpointerdown = (e) => e.preventDefault();
+  new ResizeObserver(() => { if (!S || !S.b) return; E ? crescere() : S.z === 1 && adatta(); }).observe(b); b.addEventListener("scroll", () => (b.scrollTop = b.scrollLeft = 0));
   $("#sfatto").onclick = () => S && (S.modo === "annota" ? ui.indietro() : crea());
 }

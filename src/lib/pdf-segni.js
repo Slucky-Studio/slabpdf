@@ -1,6 +1,6 @@
 // Annotazioni e oscuramento. Riceve `mupdf` da fuori: funziona nel worker e nei test.
 // Tutte le misure sono nei punti della pagina come la si vede (anche ruotata), origine in alto a sinistra.
-import { piatto } from "./lettura.js";
+import { piatto } from "./lettura.js"; import { disegnaTesto, righe } from "./caratteri.js"; import { giro, versoPagina } from "./pdf-strumenti.js";
 
 const TIPI = { Highlight: "evid", Underline: "sott", StrikeOut: "barra", Ink: "disegno", FreeText: "testo", Text: "nota" };
 const NOMI = Object.fromEntries(Object.entries(TIPI).map(([k, v]) => [v, k]));
@@ -14,28 +14,50 @@ const chiave = (a) => `${a.getType()}|${a.getBounds().map(Math.round)}|${a.getCo
 function leggi(a) {
   const t = TIPI[a.getType()], o = { t, k: chiave(a) };
   if (t === "disegno") return { ...o, c: rgb(a.getColor(), [0, 0, 0]), s: a.getBorderWidth() || 1, l: a.getInkList().map((s) => s.map(([x, y]) => [r1(x), r1(y)])) };
-  if (t === "testo") { const d = a.getDefaultAppearance(); return { ...o, c: rgb(d.color, [0, 0, 0]), corpo: d.size || 12, r: a.getRect().map(r1), txt: a.getContents() }; }
+  if (t === "testo") { const d = a.getDefaultAppearance(); return { ...o, c: rgb(d.color, [0, 0, 0]), corpo: d.size || 12, r: a.getRect().map(r1), txt: a.getContents(), ...stile(a) }; }
   if (t === "nota") return { ...o, c: rgb(a.getColor(), [1, 0.8, 0]), r: a.getRect().map(r1), txt: a.getContents() };
   return { ...o, c: rgb(a.getColor(), [1, 0.85, 0]), q: a.getQuadPoints().map((z) => ingombro(z).map(r1)) };
+}
+/** Carattere e formato, scritti da noi accanto all'annotazione. Se un'altra app ha cambiato il testo non valgono più. */
+function stile(a) {
+  try {
+    const s = a.getObject().get("OmniPDF"); if (s.isNull()) return {}; const { t, n, ...o } = JSON.parse(s.asString());
+    return righe(t).join("\n") === righe(a.getContents()).join("\n") ? { ...o, ...(n && { g: n }) } : {};
+  } catch { return {}; }
 }
 const nostre = (p) => p.getAnnotations().filter((a) => TIPI[a.getType()]);
 export const leggiSegni = (p) => nostre(p).map(leggi);
 export function togliSegni(p) { for (const a of nostre(p)) p.deleteAnnotation(a); }
-function crea(p, o) {
+function crea(p, o, con) {
   const a = p.createAnnotation(NOMI[o.t]);
   if (o.t === "disegno") { a.setInkList(o.l); a.setColor(o.c); a.setBorderWidth(o.s); }
   else if (o.t === "testo") { a.setRect(o.r); a.setDefaultAppearance("Helv", o.corpo, o.c); a.setBorderWidth(0); a.setContents(o.txt); }
   else if (o.t === "nota") { a.setRect(o.r); a.setColor(o.c); a.setContents(o.txt); }
   else { a.setQuadPoints(o.q.map(([x0, y0, x1, y1]) => [x0, y0, x1, y0, x0, y1, x1, y1])); a.setColor(o.c); }
   a.update();
+  if (o.t === "testo" && con) { // l'aspetto lo disegniamo noi: così carattere, stile e allineamento si vedono uguali in ogni app
+    const { mupdf, d, file } = con, ob = a.getObject(); disegnaTesto(mupdf, d, ob.get("AP").get("N"), o, file, versoPagina([0, 0, 1, 1], giro(p.getObject()))); ob.delete("CL");
+    const { f = "Arial", b, i, u, a: al = "s", g } = o; ob.put("OmniPDF", d.newString(JSON.stringify({ f, b, i, u, a: al, t: o.txt, n: g }))); ob.put("Q", { s: 0, c: 1, d: 2 }[al]);
+  }
 }
-export function mettiSegni(p, lista) { for (const o of lista) crea(p, o); }
+/** `con`: { mupdf, d, file } per disegnare i testi col loro carattere. */
+export function mettiSegni(p, lista, con) { for (const o of lista) crea(p, o, con); }
+/** Porta le annotazioni da una pagina alla sua copia in un altro documento `n`, con l'aspetto dei testi così com'è. */
+export function portaSegni(da, a, n) {
+  const l = leggiSegni(da); if (!l.length) return; mettiSegni(a, l);
+  const testi = (p) => nostre(p).filter((x) => x.getType() === "FreeText").map((x) => x.getObject()), nuovi = testi(a);
+  testi(da).forEach((o, i) => {
+    const s = o.get("AP").get("N"), t = nuovi[i]?.get("AP").get("N"); if (o.get("OmniPDF").isNull() || !s.isStream() || !t?.isStream()) return;
+    for (const k of ["BBox", "Matrix", "Resources"]) if (!s.get(k).isNull()) t.put(k, n.graftObject(s.get(k)));
+    t.writeStream(s.readStream()); nuovi[i].put("OmniPDF", n.newString(o.get("OmniPDF").asString())); nuovi[i].delete("CL");
+  });
+}
 /** `cambi`: { pagina: { togli: [chiavi], metti: [segni] } }. Il resto del documento non si tocca. */
-export function applicaSegni(d, cambi) {
+export function applicaSegni(d, cambi, con) {
   for (const [i, { togli = [], metti = [] }] of Object.entries(cambi)) {
     const p = d.loadPage(+i), via = [...togli];
     for (const a of nostre(p)) { const j = via.indexOf(chiave(a)); if (j >= 0) { via.splice(j, 1); p.deleteAnnotation(a); } }
-    mettiSegni(p, metti);
+    mettiSegni(p, metti, con && { ...con, d });
   }
   return { by: d.saveToBuffer("garbage=3,compress").asUint8Array().slice(), pagine: d.countPages() };
 }
@@ -156,7 +178,7 @@ const stretto = (s) => piatto(s).s.replace(/\s+/g, "");
  * le altre si copiano, senza le risorse che non usano. `d` è aperto apposta: viene modificato.
  * `segni`: { pagina: [segni] }; `segreti`: testi cercati, da controllare che non siano rimasti altrove.
  */
-export function oscura(mupdf, d, segni, segreti = [], avanza = () => {}) {
+export function oscura(mupdf, d, segni, segreti = [], avanza = () => {}, file) {
   const n = d.countPages(), toccate = Object.keys(segni).map(Number).filter((i) => i >= 0 && i < n && segni[i].length).sort((a, b) => a - b);
   if (!toccate.length) throw new Error("Segna prima cosa oscurare");
   const chiavi = segreti.map(stretto).filter((s) => s.length > 1), contiene = (t) => chiavi.some((k) => stretto(t).includes(k));
@@ -183,7 +205,7 @@ export function oscura(mupdf, d, segni, segreti = [], avanza = () => {}) {
     const im = new mupdf.Image(f.by), res = nuovo.addObject({ XObject: { I: nuovo.addImage(im) } });
     nuovo.insertPage(-1, nuovo.addPage([0, 0, f.w, f.h], 0, res, `q ${f.w} 0 0 ${f.h} 0 0 cm /I Do Q`)); im.destroy();
   }
-  for (const [i, l] of tenute) if (l.length) mettiSegni(nuovo.loadPage(i), l);
+  for (const [i, l] of tenute) if (l.length) mettiSegni(nuovo.loadPage(i), l, { mupdf, d: nuovo, file });
   // "sanitize" toglie le risorse non usate: senza, un'immagine condivisa fra pagine resterebbe nel file
   const by = nuovo.saveToBuffer("garbage=4,clean,sanitize,compress").asUint8Array().slice(); nuovo.destroy();
   // 4. controllo sul file finito, riaperto

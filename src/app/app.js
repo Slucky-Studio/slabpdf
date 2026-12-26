@@ -1,5 +1,5 @@
 import { $, $$, ui, u, ic, esc, mem, nota, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
-import * as AR from "./archivio.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
+import * as AR from "./archivio.js"; import { FILE } from "../lib/caratteri.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
 import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf, mostraTesto } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js"; import * as OCR from "./ocr.js"; import { collegaFirma, legaFirma } from "./firma-digitale.js"; import { legaConfronta } from "./confronta.js"; import { segna, collegaSegna, avviaSegna, riletto } from "./segna.js"; import { piatto } from "../lib/lettura.js";
 /* ---- documenti ---- */
 const A = { docs: [], cart: [] }, cop = new Map();
@@ -163,7 +163,10 @@ function riempi(n) {
   });
 }
 /* ---- strumenti ---- */
-const cat = (q) => { const h = CAT.map(([n, c, v]) => { const f = v.filter((x) => x[0].toLowerCase().includes(q)); return f.length ? `<div class="lastra el"><header><h2>${n}</h2></header>${f.map((x) => `<button data-t="${x[0]}">${ic(c, x[1])}<span>${x[0]}</span></button>`).join("")}</div>` : ""; }).join(""); $("#cat").innerHTML = h; $("#vuoto").hidden = !!h; };
+const cat = (q) => {
+  const h = CAT.map(([n, c, v], i) => { const f = v.filter((x) => x[0].toLowerCase().includes(q)); if (!f.length) return ""; if (!q && !i) return `<div class="lastra el largo"><header><h2>${n}</h2></header><div class="otto">${griglia(f.map((x) => x[0]))}</div></div>`; return `<div class="lastra el"><header><h2>${n}</h2></header>${f.map((x) => `<button data-t="${x[0]}">${ic(c, x[1])}<span>${x[0]}</span></button>`).join("")}</div>`; }).join("");
+  $("#cat").innerHTML = h; $("#vuoto").hidden = !!h;
+};
 $("#q").oninput = (e) => cat(e.target.value.trim().toLowerCase());
 let otto = mem.get("otto", PREDEFINITI).filter((n) => T[n]); const disOtto = () => ($("#otto").innerHTML = griglia(otto) || '<p class="vuoto" style="grid-column:1/-1">Tocca Scegli per aggiungere i tuoi strumenti.</p>');
 sposta($("#otto"), (k) => { otto = k.map((b) => b.dataset.t); mem.set("otto", otto); });
@@ -172,7 +175,7 @@ const luce = (k) => { $("#app").dataset.luce = k; $$("button[data-luce]").forEac
 $$("button[data-luce]").forEach((b) => (b.onclick = () => luce(b.dataset.luce))); luce(mem.get("luce", "alba"));
 const modo = (k) => { $$("button[data-modo]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.modo === k)); mem.set("modo", k); self.__tema(); };
 $$("button[data-modo]").forEach((b) => (b.onclick = () => modo(b.dataset.modo))); modo(mem.get("modo", "chiaro"));
-const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2", "modelli/UVDoc_grid.onnx", "modelli/PP-OCRv6_tiny_det.ort", "modelli/PP-OCRv6_tiny_rec.ort", "modelli/ppocrv6_tiny_dict.txt", "tess/worker.min.js", "tess/tesseract-core-simd-lstm.wasm.js", "tess/ita.traineddata.gz", "ort/ort-wasm-simd-threaded.wasm", "ort/ort-wasm-simd-threaded.mjs", ...["Carlito", "Caladea"].flatMap((n) => ["R", "B", "I", "BI"].map((s) => `office/${n}-${s}.ttf`))].map((f) => new URL("vendor/" + f, document.baseURI).href);
+const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2", "modelli/UVDoc_grid.onnx", "modelli/PP-OCRv6_tiny_det.ort", "modelli/PP-OCRv6_tiny_rec.ort", "modelli/ppocrv6_tiny_dict.txt", "tess/worker.min.js", "tess/tesseract-core-simd-lstm.wasm.js", "tess/ita.traineddata.gz", "ort/ort-wasm-simd-threaded.wasm", "ort/ort-wasm-simd-threaded.mjs", ...FILE.map((n) => `office/${n}.ttf`)].map((f) => new URL("vendor/" + f, document.baseURI).href);
 async function rete(scarica) {
   try { if (!navigator.serviceWorker?.controller) { $("#retes").textContent = "Chiudi e riapri l'app una volta"; $("#retee").textContent = ""; return; } const c = await caches.open("slab-motori-1"); let man = 0; for (const m of MOTORI) if (!(await c.match(m))) { if (scarica) { $("#retee").textContent = "Scarico"; await (await fetch(m)).arrayBuffer(); if (!(await c.match(m))) man++; } else man++; }
     $("#retee").textContent = man ? "Scarica" : "Pronto"; $("#retee").className = man ? "" : "ok"; $("#retes").textContent = man ? "Mancano alcuni componenti" : "Tutto già sul telefono"; } catch { $("#retee").textContent = "Riprova"; $("#retes").textContent = "Serve la rete per completare"; }

@@ -71,7 +71,10 @@ export async function cercaFoglio(d, w, h, rete, guida, altri = []) {
     const k = diag * 0.008; if (p.some((q) => (x0 > 2 && q.x < x0 + k) || (y0 > 2 && q.y < y0 + k) || (x1 < w - 2 && q.x > x1 - k) || (y1 < h - 2 && q.y > y1 - k))) return null; // il foglio esce dal ritaglio: non è quello intero
     sicuro = Math.max(sicuro, r.s); metti(p, base + (r.s - 1) * 0.3); return p;
   };
-  if (guida) metti(guida, 0.08);
+  if (guida) {
+    metti(guida, 0.08); const c = cand.reduce((a, z) => (!a || z.v > a.v ? z : a), null);
+    if (c && Math.min(...c.lati) > 0.8 && scarto(c.p, guida, diag) < 0.03) return { punti: c.p, forza: c.forza, lati: c.lati, sicuro: 1 }; // l'anteprima l'aveva già preso bene: non serve rifare la ricerca
+  }
   let seme = (await passa(0, 0, w, h, 0)) || guida;
   // niente o poco sicuro (buio, più fogli, mani): riprova guardando più da vicino
   const migliore = () => cand.reduce((a, c) => ((!guida || scarto(c.p, guida, diag) < 0.07) && (!a || c.v > a.v) ? c : a), null), debole = () => !migliore() || Math.min(...migliore().lati) < 0.5;
@@ -95,6 +98,50 @@ export async function vediFoglio(d, w, h, rete, prec) {
   const r = (await vista(0, 0, w, h)) || (prec ? await attorno(prec, 0.2) : await vista(w * 0.1, h * 0.1, w * 0.9, h * 0.9)); if (!r) return null;
   const diag = Math.hypot(w, h), uno = aggancia(d, w, h, r.p, 0.025), v = (a) => a.forza * 0.7 + Math.min(...a.lati) * 0.3; if (v(uno) > 0.85) return { punti: uno.p, forza: uno.forza };
   const z = await attorno(r.p, 0.12), due = z && scarto(z.p, r.p, diag) < 0.15 ? aggancia(d, w, h, z.p, 0.025) : null, m = due && v(due) > v(uno) ? due : uno; return { punti: m.p, forza: m.forza };
+}
+
+/** Impronta del contenuto del foglio: quanto inchiostro c'è in ogni riquadro di una griglia, tolta la prospettiva. Serve a capire se il foglio è cambiato anche quando sta nello stesso posto. */
+const GX = 40, GY = 56;
+export function impronta(d, w, h, p) {
+  const [a, b, c, e] = p, sx = a.x - b.x + c.x - e.x, sy = a.y - b.y + c.y - e.y, x1 = b.x - c.x, y1 = b.y - c.y, x2 = e.x - c.x, y2 = e.y - c.y, D = x1 * y2 - x2 * y1 || 1, g = (sx * y2 - x2 * sy) / D, k = (x1 * sy - sx * y1) / D;
+  const S = 3, m = new Float32Array(GX * GY), out = new Float32Array(GX * GY);
+  for (let j = 0; j < GY * S; j++) for (let i = 0; i < GX * S; i++) {
+    const u = 0.04 + (0.92 * (i + 0.5)) / (GX * S), v = 0.04 + (0.92 * (j + 0.5)) / (GY * S), z = g * u + k * v + 1;
+    const x = Math.max(0, Math.min(w - 1, ((b.x - a.x + g * b.x) * u + (e.x - a.x + k * e.x) * v + a.x) / z | 0)), y = Math.max(0, Math.min(h - 1, ((b.y - a.y + g * b.y) * u + (e.y - a.y + k * e.y) * v + a.y) / z | 0));
+    const o = (y * w + x) * 4; m[((j / S) | 0) * GX + ((i / S) | 0)] += (d[o] * 77 + d[o + 1] * 150 + d[o + 2] * 29) / (256 * S * S);
+  }
+  // la carta è il più chiaro lì attorno: così ombre e luce diversa non contano
+  for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) { let c0 = 1; for (let q = Math.max(0, j - 3); q <= Math.min(GY - 1, j + 3); q++) for (let r = Math.max(0, i - 3); r <= Math.min(GX - 1, i + 3); r++) c0 = Math.max(c0, m[q * GX + r]); out[j * GX + i] = Math.max(0, 1 - m[j * GX + i] / c0 - 0.04); }
+  return out;
+}
+/** 0 = stesso foglio, verso 1 = un'altra pagina. Prova anche piccoli spostamenti, perché i bordi non sono mai identici. */
+export function diverso(a, b) {
+  const media = (v) => v.reduce((t, x) => t + x, 0) / v.length, ma = media(a), mb = media(b);
+  if (ma < 0.012 && mb < 0.012) return 0; // due fogli quasi bianchi
+  if (Math.min(ma, mb) < Math.max(ma, mb) * 0.35) return 1;
+  let max = -1;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    let n = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
+    for (let j = 2; j < GY - 2; j++) for (let i = 2; i < GX - 2; i++) { const p = a[j * GX + i], q = b[(j + dy) * GX + i + dx]; n++; sa += p; sb += q; aa += p * p; bb += q * q; ab += p * q; }
+    const c = (ab - (sa * sb) / n) / (Math.sqrt((aa - (sa * sa) / n) * (bb - (sb * sb) / n)) || 1); if (c > max) max = c;
+  }
+  return 1 - max;
+}
+
+const bianco = (s) => s.reduce((t, x) => t + x, 0) / s.length < 0.012;
+/** Ricorda il foglio appena preso e dice quando davanti ce n'è un altro. Quanto "balla" lo stesso foglio lo misura subito dopo lo scatto. */
+export function ricorda(segno) {
+  const primi = []; let base = 0.35, altro = 0, via = false;
+  return {
+    /** Il foglio è uscito o si è spostato di colpo: al ritorno basta poco per considerarlo nuovo. */
+    uscito() { via = true; },
+    nuovo(s) {
+      const d = diverso(segno, s);
+      if (!via && primi.length < 4 && d < 0.75) { primi.push(d); base = Math.min(0.5, [...primi].sort((a, b) => a - b)[primi.length >> 1]); return false; }
+      altro = d > base + 0.14 ? altro + 1 : 0;
+      return altro > 1 || (via && (d > base + 0.06 || (bianco(segno) && bianco(s))));
+    },
+  };
 }
 
 /** Rapporto altezza/larghezza vero del foglio, tolta la prospettiva. Usa la focale tipica della fotocamera del telefono (26 mm). */

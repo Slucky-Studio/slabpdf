@@ -4,6 +4,8 @@ import { chiedi } from "./motori.js"; import { leggiFile } from "./archivio.js";
 import { firmaSu } from "./extra.js"; import { firmaDigitale } from "./firma-digitale.js"; import { mostraConfronto } from "./confronta.js";
 const P = "pag:Quali pagine";
 const AVVISO_FIRMA = "Il PDF di partenza era firmato digitalmente: in questa copia la firma non vale più";
+// L'ordine disegna la scheda Strumenti: la prima categoria è la card grande (un multiplo di 4), le altre vanno a coppie, sinistra e destra.
+// Aggiungendo uno strumento, tenere pari le due card di ogni coppia: scripts/collaudo.mjs lo controlla.
 export const CAT = [
   ["Organizza", "b", [
     ["Unisci", "unisci", "Mette più PDF in un solo documento, nell'ordine che vedi.", ["files"], "Uniti"],
@@ -13,15 +15,7 @@ export const CAT = [
     ["Elimina pagine", "cestino", "Toglie le pagine scelte. L'originale resta.", ["doc", P], "Ridotto"],
     ["Ruota", "ruota", "Gira le pagine scelte.", ["doc", P, "seg:verso:Verso:A destra|A sinistra|Capovolgi"], "Ruotato"],
     ["Numeri pagina", "num", "Aggiunge il numero a ogni pagina.", ["doc", "seg:dove:Dove:In basso|In basso a destra|In alto", "seg:formato:Formato:1|1 di 3|Pagina 1"], "Con numeri"],
-    ["Ritaglia", "forbici", "Nasconde i margini. Il contenuto tagliato resta nel file.", ["doc", "range:mm:Margine da togliere:1:50:10: mm"], "Ritagliato"],
-    ["Confronta", "confr", "Mette a confronto due PDF: parole cambiate e differenze che si vedono.", ["due"], ""]]],
-  ["Modifica", "i", [
-    ["Annota", "evid", "Evidenzia, sottolinea, disegna, scrivi testo e note. Si possono cancellare anche dopo.", ["doc"], ""],
-    ["Firma", "firma", "Metti la tua firma su una o più pagine. L'originale resta.", ["doc"], "Firmato"],
-    ["Firma digitale", "cert", "Firma con un certificato: se poi il PDF viene modificato, si vede. L'originale resta.", ["doc"], ""],
-    ["Filigrana", "goccia", "Una scritta leggera su tutte le pagine.", ["doc", "testo:scritta:Scritta:COPIA", "range:trasparenza:Trasparenza:10:95:75:%", "seg:direzione:Direzione:Diagonale|Dritta"], "Filigrana"],
-    ["Intestazioni", "testo", "Testo in alto e in basso su ogni pagina.", ["doc", "testo:alto:In alto:", "testo:basso:In basso:", "sw:data:Aggiungi la data di oggi:0"], "Intestato"],
-    ["Proprietà", "matita", "Titolo e autore scritti dentro il file.", ["doc", "testo:titolo:Titolo:", "testo:autore:Autore:", "sw:pulisci:Cancella gli altri dati nascosti:1"], "Proprietà"]]],
+    ["Ritaglia", "forbici", "Nasconde i margini. Il contenuto tagliato resta nel file.", ["doc", "range:mm:Margine da togliere:1:50:10: mm"], "Ritagliato"]]],
   ["Converti", "a", [
     ["PDF in foto", "foto", "Una foto per ogni pagina.", ["doc", P, "seg:tipo:Formato:JPG|PNG", "seg:qualita:Qualità:Normale|Alta"], ""],
     ["Foto in PDF", "pdf", "Le foto così come sono, senza cercare il foglio.", ["foto", "seg:a4:Pagina:A4|Grande come la foto"], ""],
@@ -29,15 +23,23 @@ export const CAT = [
     ["Word in PDF", "word", "Trasforma un file .docx in PDF. La resa è simile, non identica.", ["uff:.docx"], ""],
     ["PDF in Excel", "tab", "Ogni tabella del PDF diventa un foglio. Il resto del testo non viene copiato.", ["doc"], ""],
     ["Excel in PDF", "tab", "Trasforma un file .xlsx in PDF, con le colonne adattate alla pagina.", ["uff:.xlsx"], ""],
-    ["Riconosci testo", "leggi", "Legge le scansioni: poi il testo si può cercare, selezionare e copiare.", ["doc", "seg:modo:Lettura:Veloce|Precisa"], ""],
     ["Estrai testo", "evid", "Copia il testo dei PDF che lo contengono.", ["doc"], ""]]],
+  ["Modifica", "i", [
+    ["Annota", "evid", "Evidenzia, sottolinea, disegna, scrivi testo e note. Si possono cancellare anche dopo.", ["doc"], ""],
+    ["Firma", "firma", "Metti la tua firma su una o più pagine. L'originale resta.", ["doc"], "Firmato"],
+    ["Firma digitale", "cert", "Firma con un certificato: se poi il PDF viene modificato, si vede. L'originale resta.", ["doc"], ""],
+    ["Filigrana", "goccia", "Una scritta leggera su tutte le pagine.", ["doc", "testo:scritta:Scritta:COPIA", "range:trasparenza:Trasparenza:10:95:75:%", "seg:direzione:Direzione:Diagonale|Dritta"], "Filigrana"],
+    ["Intestazioni", "testo", "Testo in alto e in basso su ogni pagina.", ["doc", "testo:alto:In alto:", "testo:basso:In basso:", "sw:data:Aggiungi la data di oggi:0"], "Intestato"],
+    ["Proprietà", "matita", "Titolo e autore scritti dentro il file.", ["doc", "testo:titolo:Titolo:", "testo:autore:Autore:", "sw:pulisci:Cancella gli altri dati nascosti:1"], "Proprietà"],
+    ["Riconosci testo", "leggi", "Legge le scansioni: poi il testo si può cercare, selezionare e copiare.", ["doc", "seg:modo:Lettura:Veloce|Precisa"], ""]]],
   ["Sicurezza", "r", [
     ["Oscura", "oscura", "Cancella davvero i dati riservati, in una copia. L'originale resta.", ["doc"], ""],
     ["Password", "lucch", "Senza password il PDF non si apre. Se la dimentichi non si può recuperare.", ["doc", "pw:pw:Password", "pw:pw2:Ripeti la password"], "Protetto"],
     ["Sblocca", "chiave", "Toglie la password a un PDF, se la conosci.", ["doc"], "Sbloccato"]]],
   ["Ottimizza", "v", [
     ["Comprimi", "comp", "Riduce il peso delle immagini. Il testo resta nitido.", ["doc", "seg:livello:Quanto:Medio|Poco|Molto"], "Leggero"],
-    ["Ripara", "ok", "Prova a recuperare un PDF rovinato.", ["doc"], "Riparato"]]],
+    ["Ripara", "ok", "Prova a recuperare un PDF rovinato.", ["doc"], "Riparato"],
+    ["Confronta", "confr", "Mette a confronto due PDF: parole cambiate e differenze che si vedono.", ["due"], ""]]],
 ];
 export const T = {}; CAT.forEach(([cn, c, v]) => v.forEach(([n, i, d, o, r]) => (T[n] = { n, i, d, o, r, c, cn })));
 export const PREDEFINITI = ["Unisci", "Dividi", "Comprimi", "Ruota", "PDF in foto", "Password", "Ritaglia", "Estrai testo"];

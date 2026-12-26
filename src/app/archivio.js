@@ -22,6 +22,7 @@ export const salvaCartella = (c) => fai(["cartelle"], "readwrite", (t) => { t.ob
 export const eliminaCartella = (n) => fai(["cartelle"], "readwrite", (t) => { t.objectStore("cartelle").delete(n); });
 export const leggiVario = (k) => fai(["vari"], "readonly", (t) => t.objectStore("vari").get(k));
 export const salvaVario = (k, v) => fai(["vari"], "readwrite", (t) => { v === undefined ? t.objectStore("vari").delete(k) : t.objectStore("vari").put(v, k); });
+export const chiaviVarie = (pre) => fai(["vari"], "readonly", (t) => t.objectStore("vari").getAllKeys(IDBKeyRange.bound(pre, pre + "\uffff")));
 /** Chi riscrive lo stesso documento (lettura del testo, annotazioni) si mette in fila: nessuno cancella il lavoro dell'altro. */
 const code = new Map();
 export function inFila(id, f) { const p = (code.get(id) || Promise.resolve()).then(f, f); code.set(id, p.catch(() => {})); return p; }

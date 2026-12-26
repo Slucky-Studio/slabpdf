@@ -22,6 +22,7 @@ await cp(nm + "tesseract.js/dist/worker.min.js", V + "tess/worker.min.js");
 for (const f of ["tesseract-core-simd-lstm", "tesseract-core-lstm", "tesseract-core-relaxedsimd-lstm"]) await cp(nm + "tesseract.js-core/" + f + ".wasm.js", V + `tess/${f}.wasm.js`);
 await cp(nm + "@tesseract.js-data/ita/4.0.0_best_int/ita.traineddata.gz", V + "tess/ita.traineddata.gz");
 for (const n of ["Carlito", "Caladea"]) for (const [s, d] of [["R", "400Regular"], ["B", "700Bold"], ["I", "400Regular_Italic"], ["BI", "700Bold_Italic"]]) await cp(`${nm}@expo-google-fonts/${n.toLowerCase()}/${d}/${n}_${d}.ttf`, `${V}office/${n}-${s}.ttf`);
+for (const [n, l] of [["Lora", [["R", "400Regular"], ["B", "700Bold"], ["I", "400Regular_Italic"], ["BI", "700Bold_Italic"]]], ["Montserrat", [["R", "400Regular"], ["B", "700Bold"], ["I", "400Regular_Italic"], ["BI", "700Bold_Italic"]]], ["Caveat", [["R", "400Regular"], ["B", "700Bold"]]]]) for (const [s, d] of l) await cp(`${nm}@expo-google-fonts/${n.toLowerCase()}/${d}/${n}_${d}.ttf`, `${V}office/${n}-${s}.ttf`);
 // modelli OCR: scaricati una volta e verificati
 const R = "https://media.githubusercontent.com/media/PT-Perkasa-Pilar-Utama/ppu-paddle-ocr-models/main/", T = "https://raw.githubusercontent.com/PT-Perkasa-Pilar-Utama/ppu-paddle-ocr-models/main/";
 const elenco = JSON.parse(await readFile("scripts/modelli.json", "utf8")); await mkdir(".cache", { recursive: true });

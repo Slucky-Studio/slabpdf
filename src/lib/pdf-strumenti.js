@@ -1,5 +1,5 @@
 import { piatto } from "./lettura.js";
-import { leggiSegni, mettiSegni } from "./pdf-segni.js";
+import { portaSegni } from "./pdf-segni.js";
 // Operazioni sui PDF. Riceve `mupdf` da fuori: funziona nel worker e nei test.
 export function apri(mupdf, by, pw) {
   const illeggibile = () => new Error("Questo file non è un PDF leggibile"); let d;
@@ -75,7 +75,7 @@ export function trovaIn(p, q) {
   cerca(chi); if (!out.length && chi.includes(" ")) chi.split(" ").forEach(cerca); return out;
 }
 /** Copia una pagina in fondo a `n`. La copia del motore lascia indietro le annotazioni: le riscrivo. */
-const porta = (n, m, d, i) => { m.graftPage(-1, d, i); const l = leggiSegni(d.loadPage(i)); if (l.length) mettiSegni(n.loadPage(n.countPages() - 1), l); };
+const porta = (n, m, d, i) => { m.graftPage(-1, d, i); portaSegni(d.loadPage(i), n.loadPage(n.countPages() - 1), n); };
 const nuovo = (mupdf, d, pagine) => { const n = new mupdf.PDFDocument(), m = n.newGraftMap(); for (const p of pagine) porta(n, m, d, p); return n; };
 export const testoDi = (d) => { const t = []; for (let i = 0; i < d.countPages(); i++) t.push(d.loadPage(i).toStructuredText("preserve-whitespace").asText().trim()); return t; };
 
