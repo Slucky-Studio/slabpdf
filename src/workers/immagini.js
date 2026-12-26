@@ -10,6 +10,7 @@ import { scala, lunga, misura, tagliA4 } from "../lib/misure.js";
 let cv, dritta, rete, percorso;
 const ms = () => performance.now();
 const daBitmap = (b, massimo = Infinity) => {
+  if (b.data) return b; // pixel già letti dalla pagina
   const k = massimo === Infinity ? 1 : scala(b.width, b.height, massimo), w = Math.round(b.width * k), h = Math.round(b.height * k);
   const c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
   x.drawImage(b, 0, 0, w, h); b.close(); const d = x.getImageData(0, 0, w, h); c.width = c.height = 0; return d;

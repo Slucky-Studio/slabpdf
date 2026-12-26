@@ -48,15 +48,24 @@ function fotogramma(v, lato) {
   const k = lato ? lato / Math.max(v.videoWidth, v.videoHeight) : 1, w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k), c = lato ? (tele.p ||= document.createElement("canvas")) : document.createElement("canvas");
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } c.getContext("2d").drawImage(v, 0, 0, w, h); return c;
 }
+/** L'immagine per i motori. A memoria quasi piena Safari può restituire «niente» invece di un'immagine: allora si passano i pixel. */
+async function pixel(c) {
+  const b = await createImageBitmap(c).catch(() => null); if (b) return b;
+  const d = c.getContext("2d")?.getImageData(0, 0, c.width, c.height); if (!d) throw new Error("memoria piena"); return d;
+}
+const libera = (...t) => t.forEach((c) => c && (c.width = c.height = 0)); // Safari restituisce la memoria delle tele solo così
 let visto = null; // ultimo rettangolo mostrato, in frazioni 0..1
 const SICURO = 0.8, QUASI = 0.62;
 let presa1 = null, incorso = 0; // ultimo foglio preso in automatico; scatti ancora in lavorazione
 async function segui(io, v) {
-  let prec, segno, fermo = 0, perso = 0; visto = null; presa1?.m.uscito(); avviso("Preparo la ricerca del foglio");
+  let prec, segno, fermo = 0, perso = 0, guasti = 0; visto = null; presa1?.m.uscito(); avviso("Preparo la ricerca del foglio");
   while (io === vivo) {
     if (modo === "Lungo") { visto = prec = null; $("#quad").setAttribute("points", ""); Lungo.avviso(); }
     else if (v.videoWidth && !occupato) {
-      const c = fotogramma(v, 480), w = c.width, h = c.height, diag = Math.hypot(w, h), b = await createImageBitmap(c), r = await chiedi("img", "bordi", [b, prec], [b]);
+      let c, w, h, diag, r;
+      // un fotogramma andato male (memoria piena, motore caduto) non deve fermare la ricerca
+      try { c = fotogramma(v, 480); w = c.width; h = c.height; diag = Math.hypot(w, h); const b = await pixel(c); r = await chiedi("img", "bordi", [b, prec], [b.data ? b.data.buffer : b]); guasti = 0; }
+      catch (e) { if (io !== vivo) return; console.warn("ricerca del foglio", e); visto = prec = segno = null; $("#quad").setAttribute("points", ""); scorda(); if (++guasti % 3 === 0) spegni("img"); avviso(guasti < 6 ? "Cerco il foglio" : "Faccio fatica a cercare il foglio: puoi scattare col pulsante"); await new Promise((k) => setTimeout(k, Math.min(1500, 200 * guasti))); continue; }
       if (io !== vivo) return; if (occupato || modo === "Lungo") continue; const q = $("#quad"); $("#contorno").setAttribute("viewBox", `0 0 ${w} ${h}`);
       if (r.punti && r.forza > 0.45) {
         const mossa = (a) => (a ? Math.max(...a.map((p, i) => Math.hypot(p.x - r.punti[i].x, p.y - r.punti[i].y))) / diag : 1), m = mossa(prec), sicuro = r.forza >= SICURO, ferma = segno && diverso(segno, r.segno) < 0.5; perso = 0; segno = r.segno;
@@ -85,7 +94,7 @@ function volo(m, guida) {
   $("#cam").append(c);
   const dx = pila.left - cam.left + pila.width / 2 - (l + lw / 2), dy = pila.top - cam.top + pila.height / 2 - (t + lh / 2), fine = Math.min(pila.width / lw, pila.height / lh);
   const a = c.animate([{ transform: "none", opacity: 1 }, { transform: "scale(1.04)", opacity: 1, offset: 0.18 }, { transform: `translate(${dx}px,${dy}px) scale(${fine})`, opacity: 0.85 }], { duration: 480, easing: "cubic-bezier(.45,0,.2,1)", fill: "forwards" });
-  a.onfinish = () => { c.remove(); $("#pila").animate([{ transform: "scale(1.22)" }, { transform: "none" }], { duration: 220, easing: "ease-out" }); };
+  a.onfinish = () => { c.remove(); libera(c); $("#pila").animate([{ transform: "scale(1.22)" }, { transform: "none" }], { duration: 220, easing: "ease-out" }); };
 }
 // Lo scatto dura un attimo: foglio ritagliato e filtrato da una copia piccola, mentre la pagina vera si fa in un altro motore.
 // Intanto la fotocamera continua a cercare il foglio successivo.
@@ -99,7 +108,8 @@ async function scatta() {
     $("#lampo2").animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 260 });
     const dove = pagine.indexOf(vecchia); if (dove >= 0) { pagine[dove] = p; ora = dove; } else { pagine.push(p); ora = pagine.length - 1; }
     conta(); if (dove < 0) volo(m, guida);
-    const [b, mb] = await Promise.all([createImageBitmap(c), createImageBitmap(m)]); c.width = c.height = 0;
+    const [b, mb] = await Promise.all([createImageBitmap(c), createImageBitmap(m)]); libera(c, m);
+    if (!b || !mb) throw new Error("memoria piena, riprova fra un attimo");
     const piccola = chiedi("img", "anteprima", [mb, guida, p.filtro], [mb]).then((r) => { if (p.attesa) { p.vista = { b: r.vista, di: p.filtro }; rivedi(); } }).catch(() => {});
     chiedi("scatto", "prendi", [b, guida, p.filtro], [b]).then((r) => {
       Object.assign(p, { blob: r.blob, orig: r.orig, punti: r.punti, vista: { b: r.vista, di: p.filtro } }); delete p.attesa; bozza();
@@ -131,10 +141,10 @@ const preparate = new Map(), nBlob = new WeakMap(); let serieB = 0;
 const chiaveDi = (p) => { if (!nBlob.has(p.blob)) nBlob.set(p.blob, ++serieB); return `${nBlob.get(p.blob)}|${p.filtro}|${p.forza}|${p.giro}|${JSON.stringify(p.firme || 0)}`; };
 function prepara(p) {
   const k = chiaveDi(p); let v = preparate.get(p); if (v?.k === k) return v.fatta;
-  v = { k, c: null }; preparate.set(p, v); v.fatta = componi(p, 1800).then((c) => (v.c = c), (e) => { if (preparate.get(p) === v) preparate.delete(p); throw e; }); return v.fatta;
+  v?.fatta.then((c) => libera(c), () => {}); v = { k, c: null }; preparate.set(p, v); v.fatta = componi(p, 1800).then((c) => (v.c = c), (e) => { if (preparate.get(p) === v) preparate.delete(p); throw e; }); return v.fatta;
 }
 const subito = (p) => (p.blob && preparate.get(p)?.k === chiaveDi(p) ? preparate.get(p).c : null);
-const scorda = (tieni = []) => { for (const p of preparate.keys()) if (!tieni.includes(p)) preparate.delete(p); };
+const scorda = (tieni = []) => { for (const [p, v] of preparate) if (!tieni.includes(p)) { preparate.delete(p); v.fatta.then((c) => libera(c), () => {}); } };
 async function vicine(io) {
   const tre = [pagine[ora], pagine[ora + 1], pagine[ora - 1]]; scorda(tre);
   for (const p of tre.slice(1)) { if (io !== giroN) return; if (p && !p.attesa) await prepara(p).catch(() => {}); }
@@ -153,7 +163,7 @@ async function mostra(vista_) {
     else {
       // intanto la miniatura, o la foto così com'è: mai un riquadro vuoto o la pagina di prima
       const cambiata = d.dataset.pagina !== String(ora), provvisoria = p.attesa ? vista(p) : cambiata ? vista(p) || p.blob : null;
-      if (provvisoria) { const intera = await createImageBitmap(provvisoria), k = Math.min(1, 900 / Math.max(intera.width, intera.height)), t = document.createElement("canvas"), q = p.giro % 180; t.width = intera.width * k; t.height = intera.height * k; t.getContext("2d").drawImage(intera, 0, 0, t.width, t.height); intera.close(); if (io !== giroN) return; if (p.giro) { const r = document.createElement("canvas"); disegna(r, t, p.giro); metti(r); } else metti(t); if (p.attesa) d.dataset.pagina = ""; }
+      if (provvisoria) { const intera = await createImageBitmap(provvisoria), k = Math.min(1, 900 / Math.max(intera.width, intera.height)), t = document.createElement("canvas"), q = p.giro % 180; t.width = intera.width * k; t.height = intera.height * k; t.getContext("2d").drawImage(intera, 0, 0, t.width, t.height); intera.close(); if (io !== giroN) return; if (p.giro) { const r = document.createElement("canvas"); disegna(r, t, p.giro); metti(r); libera(r); } else metti(t); libera(t); if (p.attesa) d.dataset.pagina = ""; }
       else vista_?.();
       if (p.attesa) return; const c = await prepara(p); if (io !== giroN) return; metti(c);
     }
