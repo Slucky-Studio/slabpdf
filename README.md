@@ -2,9 +2,9 @@
 
 PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato sul telefono.
 
-**Stato: M6** (annotazioni e oscuramento; da provare su iPhone). Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 20 strumenti PDF, copia di sicurezza, uso senza rete, lettura del testo (OCR), annotazioni, oscuramento, documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
+**Stato: M7** (Word ed Excel; M6 e M7 da provare su iPhone). Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 24 strumenti PDF, conversioni Word ed Excel nei due versi, copia di sicurezza, uso senza rete, lettura del testo (OCR), annotazioni, oscuramento, documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
 
-**Mancano:** Word ed Excel (M7), firma digitale e confronto (M8).
+**Mancano:** firma digitale e confronto (M8).
 
 ## Lettura del testo
 - Parte da sola dopo il salvataggio (si spegne dalle Impostazioni), una pagina per volta; si ferma durante la scansione e riprende se l'app viene chiusa.
@@ -36,6 +36,14 @@ PaddleOCR small è stato scartato: con le foto difficili fa più errori del tiny
 - «Parola» e «Dati tipici» vedono solo il testo: non scrittura a mano, loghi, codici a barre, e sbagliano dove sbaglia la lettura. **Controllare sempre le pagine a occhio.**
 - Sulle pagine non toccate resta anche ciò che è fuori dal ritaglio, e «Rileggi preciso» non le rilegge.
 
+## Word ed Excel
+Tutto scritto qui, sopra MuPDF: il motore leggero provato nella M0 perdeva bordi, elenchi, numeri di pagina e salti pagina. Caratteri compresi: Carlito (misure di Calibri), Caladea (Cambria) e quelli di MuPDF per Arial, Times e Courier; gli altri vengono sostituiti.
+- **PDF in Word:** testo che scorre, da modificare: paragrafi ricomposti, titoli, elenchi, tabelle, immagini, testa e piè di pagina. Limiti: il testo su più colonne torna su una; i disegni e i grafici diventano immagini; il testo verticale si perde; collegamenti, note e moduli non passano; l'impaginazione può spostarsi.
+- **PDF in Excel:** un foglio per tabella, con o senza linee; le tabelle che continuano nella pagina dopo si uniscono. Importi, percentuali e date diventano valori; codici con zeri iniziali e telefoni restano testo. Le tabelle senza linee si riconoscono dagli allineamenti: possono sfuggire o avere colonne sbagliate.
+- **Scansioni:** se manca il testo si legge prima (OCR veloce). Le linee delle tabelle si cercano nell'immagine. Una scansione firmata o con limiti va prima copiata con Estrai pagine.
+- **Word in PDF:** solo .docx. Limiti: niente grafici, forme e immagini EMF/WMF; le note a piè di pagina vanno alla fine; il testo non gira attorno alle immagini; le revisioni risultano accettate.
+- **Excel in PDF:** solo .xlsx; ogni foglio visibile su A4, colonne adattate alla larghezza, in orizzontale se serve. Limiti: niente grafici e formattazione condizionale; le formule senza risultato salvato restano vuote, con un avviso; l'area di stampa del file non conta.
+
 ## Comandi
 `npm ci`, `npm test`, `npm run build`, `npm run serve` (http://localhost:8123/slabpdf/). Ogni push su `main` prova, pubblica su GitHub Pages e collauda il sito vero con WebKit e Chromium (`scripts/collaudo.mjs`).
 
@@ -45,9 +53,10 @@ Banco OCR: `python3 scripts/banco-campioni.py`, poi `node scripts/banco-ocr.mjs 
 - `src/app/`: app. `archivio.js` (IndexedDB), `scanner.js`, `strumenti.js` (catalogo), `gesti.js` (pressione, swipe, sposta), `ui.js`, `motori.js`
 - `src/app/ocr.js`: coda di lettura e ricerca; `src/lib/lettura.js`: ordine di lettura e fusione
 - `src/lib/pdf-strumenti.js`: operazioni PDF e testo invisibile; `src/lib/pdf-segni.js`: annotazioni, ricerca dei dati e oscuramento (schermata in `src/app/segna.js`); `src/lib/immagini.js`: foglio, prospettiva, filtri
+- `src/lib/struttura.js`: parole, linee e tabelle di una pagina PDF; `pdf-word.js` e `pdf-excel.js` scrivono i file di Office; `word-pdf.js` ed `excel-pdf.js` li leggono; `impagina.js` e `penna.js` dispongono e disegnano; `ooxml.js` e `numeri.js` sono comuni. Campioni: `python3 scripts/campioni-office.py` (Excel va poi aperto e salvato, per avere i risultati delle formule)
 - `src/workers/`: motori fuori dal thread della pagina
 - `src/prove/`: pagina di misura della M0, pubblicata in `/prove/`
 - `src/web/sw.js`: uso senza rete. Se cambi una libreria in `vendor/`, alza il numero di `MOTORI`
 
 ## Licenza
-AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, docx-to-pdf-wasm, scanic e il modello DocCornerNet per i bordi del foglio (MIT), carattere Onest (OFL).
+AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, scanic e il modello DocCornerNet per i bordi del foglio (MIT), caratteri Onest, Carlito e Caladea (OFL).

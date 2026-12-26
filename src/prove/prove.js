@@ -80,9 +80,8 @@ const PROVE = [
     try { const c = await o.chiedi("caricaRaddrizza", [FILI]); passo("sto spianando la pagina"); const im = await immagini(), s = await im.chiedi("scansiona", [await campione("foto-curva.jpg"), 50, false]); s.bn.close(); const r = await o.chiedi("spiana", [s.colore], [s.colore]);
       const i = await createImageBitmap(r.blob), d = `${i.width}×${i.height}`; i.close(); return ["ok", `${s1(r.ms)} per pagina (${d}). Motore pronto in ${s1(c.ms)}`]; } finally { o.chiudi(); }
   }],
-  ["word", "Word in PDF, motore leggero", async () => {
-    const o = new Operaio(u("workers/office.js"), { type: "module" });
-    try { const r = await o.chiedi("leggero", [new Uint8Array(await (await fetch("campioni/preventivo.docx")).arrayBuffer())]), p = await pdf(), e = await p.chiedi("esamina", [r.pdf]); return [controllaWord(e) && e.pagine === 2 ? "ok" : "att", `${s1(r.msCarica + r.ms)}, pagine: ${e.pagine} (attese 2)`]; } finally { o.chiudi(); libera("pdf"); }
+  ["word", "Word in PDF", async () => {
+    try { const p = await pdf(), t = performance.now(), r = await p.chiedi("daOffice", ["word", await (await fetch("campioni/preventivo.docx")).blob()]), e = await p.chiedi("esamina", [new Uint8Array(await r.blob.arrayBuffer())]); return [controllaWord(e) && e.pagine === 2 ? "ok" : "att", `${s1(performance.now() - t)}, pagine: ${e.pagine} (attese 2)`]; } finally { libera("pdf"); }
   }],
 ];
 const controllaWord = (e) => ["sostituzione della caldaia", "1.450,00", "Seconda pagina", "à è é ì ò ù €"].every((t) => e.testo.replace(/\s+/g, " ").includes(t));

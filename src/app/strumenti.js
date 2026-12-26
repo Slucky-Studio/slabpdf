@@ -22,6 +22,10 @@ export const CAT = [
   ["Converti", "a", [
     ["PDF in foto", "foto", "Una foto per ogni pagina.", ["doc", P, "seg:tipo:Formato:JPG|PNG", "seg:qualita:Qualità:Normale|Alta"], ""],
     ["Foto in PDF", "pdf", "Le foto così come sono, senza cercare il foglio.", ["foto", "seg:a4:Pagina:A4|Grande come la foto"], ""],
+    ["PDF in Word", "word", "Testo, tabelle e immagini da modificare in Word. L'impaginazione può spostarsi.", ["doc"], ""],
+    ["Word in PDF", "word", "Trasforma un file .docx in PDF. La resa è simile, non identica.", ["uff:.docx"], ""],
+    ["PDF in Excel", "tab", "Ogni tabella del PDF diventa un foglio. Il resto del testo non viene copiato.", ["doc"], ""],
+    ["Excel in PDF", "tab", "Trasforma un file .xlsx in PDF, con le colonne adattate alla pagina.", ["uff:.xlsx"], ""],
     ["Riconosci testo", "leggi", "Legge le scansioni: poi il testo si può cercare, selezionare e copiare.", ["doc", "seg:modo:Lettura:Veloce|Precisa"], ""],
     ["Estrai testo", "evid", "Copia il testo dei PDF che lo contengono.", ["doc"], ""]]],
   ["Sicurezza", "r", [
@@ -40,18 +44,19 @@ const pwNote = new Map(); export const pwDi = (d) => pwNote.get(d.id);
 export async function conPw(d, f) { let pw = pwNote.get(d.id), sb = false; for (;;) try { const r = await f(pw); if (pw) pwNote.set(d.id, pw); return r; } catch (e) { if (!/^PASSWORD/.test(e.message)) throw e; pw = await chiediPw(d.n, sb || e.message !== "PASSWORD"); sb = true; if (pw === null) return null; } }
 const NIENTE = { Dividi: "non c'è niente da dividere", Riordina: "non c'è niente da spostare", "Estrai pagine": "l'hai già così com'è", "Elimina pagine": "se la togli non resta nulla" };
 export function strumento(nome, parti) {
-  const t = T[nome], multi = t.o.includes("files"), ok = A.docs.filter((d) => d); let sc = parti || (multi ? [] : ok.slice(0, 1)), foto = [], io = 0;
+  const t = T[nome], multi = t.o.includes("files"), ok = A.docs.filter((d) => d); let sc = parti || (multi ? [] : ok.slice(0, 1)), foto = [], uff = null, io = 0;
   $("#tt").textContent = nome; ui.vai("tool"); const tc = $("#tc"); tc.classList.toggle("toglie", nome === "Elimina pagine"); let tratti = [[1, sc[0]?.p || 1]];
   const riga = (d, a) => A.rigaDoc(d, a);
   const dis = async () => {
     const mio = ++io;
-    if (!ok.length && !A.docs.length && !t.o.includes("foto")) { tc.innerHTML = `<p class="nota2">${t.d}</p><div class="lastra"><p class="vuoto">Non hai ancora documenti.</p></div><button class="pieno grande" data-f="importa" style="margin-top:16px">Importa un PDF</button>`; return; }
+    if (!ok.length && !A.docs.length && !t.o.includes("foto") && !t.o[0].startsWith("uff")) { tc.innerHTML = `<p class="nota2">${t.d}</p><div class="lastra"><p class="vuoto">Non hai ancora documenti.</p></div><button class="pieno grande" data-f="importa" style="margin-top:16px">Importa un PDF</button>`; return; }
     // Con una pagina sola non c'è niente da scegliere: via le schede, e dove non resta nulla da fare lo si dice.
     const sola = !multi && sc[0]?.p === 1, niente = sola && NIENTE[nome];
     tc.innerHTML = `<p class="nota2">${t.d}</p>` + t.o.map((o) => {
       const [k, id, l, a, b, c, un] = o.split(":");
       if (k === "doc" || k === "files") return `<div class="lastra el"><header><h2>${multi ? "Documenti" : "Documento"}</h2><button class="link" data-camb>${multi ? "Aggiungi" : "Cambia"}</button></header><div id="scelti">${sc.map((d) => riga(d, multi ? "togli" : "camb")).join("") || '<p class="vuoto">Aggiungi almeno 2 documenti.</p>'}</div></div>`;
       if (k === "foto") return `<button class="lastra sw" id="scf"><span>${foto.length ? (foto.length === 1 ? "1 foto scelta" : foto.length + " foto scelte") : "Scegli le foto"}</span>${u("va").replace("<svg", '<svg style="width:18px"')}</button>`;
+      if (k === "uff") return `<button class="lastra sw" id="scu"><span>${uff ? esc(uff.name) : "Scegli il file " + id}</span>${u("va").replace("<svg", '<svg style="width:18px"')}</button>`;
       if (sola && (k === "pag" || k === "ord" || id === "modo" && nome === "Dividi" || niente && k !== "doc")) return "";
       if (k === "seg") return `<div class="lastra campo"><b>${l}</b><div class="segm" data-id="${id}">${a.split("|").map((z, i) => `<button aria-pressed="${!i}">${z}</button>`).join("")}</div></div>`;
       if (k === "pag" || k === "ord") return `<div class="lastra campo"><b>${k === "pag" ? id : "Tieni premuto e sposta"}</b>${k === "pag" ? '<div class="segm" style="margin-bottom:14px"><button id="tutte">Tutte</button><button id="nessuna">Nessuna</button></div>' : ""}<div class="pgg" data-${k}><span class="attesa"></span></div></div>`;
@@ -63,6 +68,7 @@ export function strumento(nome, parti) {
     tc.querySelectorAll("[role=switch]").forEach((b) => (b.onclick = () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true")));
     tc.querySelectorAll("input[type=range]").forEach((r) => (r.oninput = () => (r.nextElementSibling.value = r.value + r.dataset.u)));
     if ($("#scf")) $("#scf").onclick = () => A.scegliFoto((f) => { foto = f; dis(); });
+    if ($("#scu")) $("#scu").onclick = () => A.scegliUfficio(t.o[0].slice(4), (f) => { uff = f; dis(); });
     tc.querySelectorAll("[data-togli]").forEach((b) => (b.onclick = () => { sc = sc.filter((d) => d.id !== b.dataset.togli); dis(); }));
     tc.querySelectorAll("[data-camb]").forEach((b) => (b.onclick = () => multi ? scegliTanti() : scegliUno()));
     if ($("#fai")) $("#fai").onclick = fai;
@@ -129,6 +135,7 @@ export function strumento(nome, parti) {
     if (!multi && sc[0]?.p === 1 && t.o.includes(P)) o.pagine = [0];
     if (multi && sc.length < 2) return nota("Aggiungi almeno 2 documenti"); if ("pw2" in o) { if (!o.pw) return nota("Scrivi la password"); if (o.pw !== o.pw2) return nota("Le due password sono diverse"); }
     const g = tc.querySelector(".pgg[data-pag],.pgg[data-ord]"); if (g) { const tutte = [...g.querySelectorAll("[data-p]")]; if (!tutte.length) return nota("Le pagine non sono ancora pronte"); if ("ord" in g.dataset) o.ordine = tutte.map((z) => +z.dataset.p); else { o.pagine = tutte.filter((z) => z.getAttribute("aria-pressed") === "true").map((z) => +z.dataset.p); if (!o.pagine.length) return nota("Scegli almeno una pagina"); } }
+    if (t.o[0].startsWith("uff") && !uff) return nota("Scegli il file da convertire");
     if (t.o.includes("foto") && !foto.length) return nota("Scegli le foto");
     b.disabled = true; es.innerHTML = '<div class="lastra campo"><b style="margin:0" id="lav"><span class="attesa"></span>Ci sto lavorando</b></div>'; b.scrollIntoView({ block: "end", behavior: "smooth" });
     try {
@@ -136,6 +143,17 @@ export function strumento(nome, parti) {
         if (!sc[0]) throw new Error("Scegli un documento"); if (!sc[0].p) throw new Error("Il documento è protetto: togli prima la password con Sblocca");
         const r = await A.leggiTesto(sc[0], o.modo === "Precisa" ? "preciso" : "leggero", (l) => { const z = $("#lav"); if (z) z.innerHTML = `<span class="attesa"></span>Leggo la pagina ${l.i + 1} di ${l.n}`; }), t2 = A.testoIntero(r); if (!t2) throw new Error("Non ho trovato testo in queste pagine");
         mostraTesto(es, sc[0], t2, r.solo ? "Il PDF è firmato o ha limiti di modifica: il testo resta solo nell'app" : "Il testo ora è dentro il documento");
+      } else if (nome === "Word in PDF" || nome === "Excel in PDF") {
+        const r = await chiedi("pdf", "daOffice", [nome === "Word in PDF" ? "word" : "excel", uff]); fatto([await A.aggiungiPdf(uff.name.replace(/\.[a-z]+$/i, "") || "Documento", r.blob)], r.avvisi.join(". "));
+      } else if (nome === "PDF in Word" || nome === "PDF in Excel") {
+        const d = sc[0], word = nome === "PDF in Word"; if (!d) throw new Error("Scegli un documento"); let blob = await leggiFile(d.id); const senza = await conPw(d, (pw) => chiedi("pdf", "senzaTesto", [blob, pw])), pw = pwNote.get(d.id); if (!senza) { es.innerHTML = ""; return; }
+        const gia = A.testoLetto(d); let letta = false; // una scansione si legge prima, se non è già stato fatto
+        if (senza.length && !(gia && gia.m !== "errore" && gia.t.length && !gia.solo && senza.every((i) => !gia.t[i]?.trim()))) {
+          if (pw) throw new Error("È una scansione protetta: togli prima la password con Sblocca"); letta = true;
+          const r = await A.leggiTesto(d, "leggero", (l) => { const z = $("#lav"); if (z) z.innerHTML = `<span class="attesa"></span>Leggo la pagina ${l.i + 1} di ${l.n}`; }); if (r?.solo) throw new Error("È una scansione firmata o con limiti di modifica: crea una copia con Estrai pagine e converti quella"); blob = await leggiFile(d.id); if ($("#lav")) $("#lav").innerHTML = '<span class="attesa"></span>Ci sto lavorando';
+        }
+        const r = await chiedi("pdf", "inOffice", [word ? "word" : "excel", blob, pw]), f = new File([r.blob], nomeFile(d.n) + (word ? ".docx" : ".xlsx"), { type: r.blob.type }), av = [...(r.fogli > 1 ? [`${r.fogli} tabelle, una per foglio`] : []), ...(letta || senza.length || gia && gia.m !== "pdf" && gia.t.some((x) => x.trim()) ? ["Il testo viene da una lettura automatica: controlla numeri e nomi"] : []), ...r.avvisi];
+        es.innerHTML = `<div class="lastra campo"><b>${esc(f.name)} pronto, ${peso(f.size)}</b>${av.length ? `<p class="nota2" style="margin:0 0 12px">${av.map(esc).join(". ")}.</p>` : ""}<button class="pieno grande" id="cf">Salva o condividi</button></div>`; $("#cf").onclick = () => condividi([f]); if (self.__slab) self.__slab.ultimo = f;
       } else if (nome === "Foto in PDF") {
         const l = []; for (const [i, f] of foto.entries()) { $("#lav").textContent = `Foto ${i + 1} di ${foto.length}`; const m = await createImageBitmap(f), k = Math.min(1, 3508 / Math.max(m.width, m.height)), c = document.createElement("canvas"); c.width = m.width * k; c.height = m.height * k; c.getContext("2d").drawImage(m, 0, 0, c.width, c.height); m.close(); l.push(await new Promise((z) => c.toBlob(z, "image/jpeg", 0.88))); c.width = c.height = 0; }
         fatto([await A.aggiungiPdf("Foto in PDF", await chiedi("pdf", "pdfDaFoto", [l, o.a4 === "A4"]))]);

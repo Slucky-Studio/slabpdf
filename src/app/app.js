@@ -39,12 +39,13 @@ async function importaTutto(file) {
   if (!foto.length) return poi(nuovi);
   ritorno = poi ? { poi, via: [...ui.via], prima: nuovi } : null; importaFoto(foto);
 }
-scelta("#fpdf", importaPdf); scelta("#ftutto", importaTutto); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina);
+scelta("#fpdf", importaPdf); scelta("#ftutto", importaTutto); scelta("#ffoto", (l) => suFoto(l)); scelta("#fzip", ripristina); scelta("#fuff", ([f]) => suUfficio(f));
 /* ---- lettore ---- */
 let doc, file, giroL = 0, zoom = 1, oss, pagine = 0, cerco = null; // cerco: { q, da, l: [{ i, r }], k }
 async function apriDoc(d, q, da = 0) { doc = d; file = null; cerco = q ? { q, da, l: [], k: 0 } : null; ui.vai("ed"); mostraDoc(); }
 const titolo = () => { $("#edt").innerHTML = esc(doc.n) + u("matita"); };
 $("#edt").onclick = () => rinominaDoc(doc);
+let suUfficio; A.scegliUfficio = (est, f) => { suUfficio = f; $("#fuff").accept = est + (est === ".docx" ? ",application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ",application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); $("#fuff").click(); }; A.testoLetto = (d) => OCR.testoDoc(d);
 A.leggiTesto = (d, modo, avanza) => { let v = 1; const giro = () => { if (!v) return; const l = OCR.inCorso(d); if (l) avanza(l); setTimeout(giro, 300); }; giro(); return OCR.leggi(d, modo).finally(() => (v = 0)); };
 A.testoIntero = (r) => (r && r.t.join("").trim() ? r.t.map((x, i) => (r.t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") : "");
 A.riscritto = (d, blob) => { if (d === doc && file) file = new File([blob], nomeFile(d.n) + ".pdf", { type: "application/pdf" }); riletto(d).catch(() => {}); };
@@ -160,7 +161,7 @@ const luce = (k) => { $("#app").dataset.luce = k; $$("button[data-luce]").forEac
 $$("button[data-luce]").forEach((b) => (b.onclick = () => luce(b.dataset.luce))); luce(mem.get("luce", "alba"));
 const modo = (k) => { $$("button[data-modo]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.modo === k)); mem.set("modo", k); self.__tema(); };
 $$("button[data-modo]").forEach((b) => (b.onclick = () => modo(b.dataset.modo))); modo(mem.get("modo", "chiaro"));
-const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2", "modelli/UVDoc_grid.onnx", "modelli/PP-OCRv6_tiny_det.ort", "modelli/PP-OCRv6_tiny_rec.ort", "modelli/ppocrv6_tiny_dict.txt", "tess/worker.min.js", "tess/tesseract-core-simd-lstm.wasm.js", "tess/ita.traineddata.gz", "ort/ort-wasm-simd-threaded.wasm", "ort/ort-wasm-simd-threaded.mjs"].map((f) => new URL("vendor/" + f, document.baseURI).href);
+const MOTORI = ["mupdf-wasm.wasm", "opencv.js", "foglio.bin", "onest.woff2", "modelli/UVDoc_grid.onnx", "modelli/PP-OCRv6_tiny_det.ort", "modelli/PP-OCRv6_tiny_rec.ort", "modelli/ppocrv6_tiny_dict.txt", "tess/worker.min.js", "tess/tesseract-core-simd-lstm.wasm.js", "tess/ita.traineddata.gz", "ort/ort-wasm-simd-threaded.wasm", "ort/ort-wasm-simd-threaded.mjs", ...["Carlito", "Caladea"].flatMap((n) => ["R", "B", "I", "BI"].map((s) => `office/${n}-${s}.ttf`))].map((f) => new URL("vendor/" + f, document.baseURI).href);
 async function rete(scarica) {
   try { if (!navigator.serviceWorker?.controller) { $("#retes").textContent = "Chiudi e riapri l'app una volta"; $("#retee").textContent = ""; return; } const c = await caches.open("slab-motori-1"); let man = 0; for (const m of MOTORI) if (!(await c.match(m))) { if (scarica) { $("#retee").textContent = "Scarico"; await (await fetch(m)).arrayBuffer(); if (!(await c.match(m))) man++; } else man++; }
     $("#retee").textContent = man ? "Scarica" : "Pronto"; $("#retee").className = man ? "" : "ok"; $("#retes").textContent = man ? "Mancano alcuni componenti" : "Tutto già sul telefono"; } catch { $("#retee").textContent = "Riprova"; $("#retes").textContent = "Serve la rete per completare"; }

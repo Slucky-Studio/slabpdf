@@ -72,6 +72,18 @@ servi({
     if (r.file) r.file = r.file.map((f) => ({ blob: new Blob([f.by], { type: "application/pdf" }), pagine: f.pagine }));
     return r;
   },
+  /** Pagine che sono solo immagine: prima di convertirle va letto il testo. */
+  async senzaTesto(blob, pw) { const d = apri(mupdf, await byte(blob), pw), l = []; for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); if (testoPagina(p).replace(/\s/g, "").length < 3) { let foto = false; p.toStructuredText("preserve-images").walk({ onImageBlock() { foto = true; } }); if (foto) l.push(i); } p.destroy(); } d.destroy(); return l; },
+  /** Da PDF a .docx o .xlsx. I moduli si caricano solo quando servono. */
+  async inOffice(tipo, blob, pw) {
+    const d = apri(mupdf, await byte(blob), pw), r = tipo === "word" ? (await import("../lib/pdf-word.js")).pdfInWord(mupdf, d) : (await import("../lib/pdf-excel.js")).pdfInExcel(mupdf, d); d.destroy(); const { by, ...resto } = r;
+    return { ...resto, blob: new Blob([by], { type: "application/vnd.openxmlformats-officedocument." + (tipo === "word" ? "wordprocessingml.document" : "spreadsheetml.sheet") }) };
+  },
+  /** Da .docx o .xlsx a PDF, riaperto per controllo prima di consegnarlo. */
+  async daOffice(tipo, blob) {
+    const { CARATTERI } = await import("../lib/penna.js"), f = {}; for (const n of CARATTERI) { const r = await fetch(new URL(`../vendor/office/${n}.ttf`, self.location.href)).catch(() => null); if (!r?.ok) throw new Error("Mancano i caratteri: serve la rete la prima volta"); f[n] = new Uint8Array(await r.arrayBuffer()); }
+    const by = await byte(blob), r = tipo === "word" ? (await import("../lib/word-pdf.js")).wordInPdf(mupdf, by, f) : (await import("../lib/excel-pdf.js")).excelInPdf(mupdf, by, f), c = apri(mupdf, r.by.slice()), n = c.countPages(); c.destroy(); if (n !== r.pagine) throw new Error("il PDF creato non torna"); const { by: b2, ...resto } = r; return { ...resto, blob: new Blob([b2], { type: "application/pdf" }) };
+  },
   async pdfDaFoto(lista, a4) {
     const doc = new mupdf.PDFDocument();
     for (const b of lista) { const im = new mupdf.Image(await byte(b)), w = im.getWidth(), h = im.getHeight(), alta = a4 && h > w * 1.7, W = alta ? 595 : a4 ? (w > h ? 842 : 595) : w > h ? 842 : (842 * w) / h, H = alta ? (595 * h) / w : a4 ? (w > h ? 595 : 842) : w > h ? (842 * h) / w : 842, k = Math.min(W / w, H / h), res = doc.addObject({ XObject: { I: doc.addImage(im) } });
