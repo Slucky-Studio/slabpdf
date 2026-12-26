@@ -2,9 +2,7 @@
 
 PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato sul telefono.
 
-**Stato: M7** (Word ed Excel; M6 e M7 da provare su iPhone). Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 24 strumenti PDF, conversioni Word ed Excel nei due versi, copia di sicurezza, uso senza rete, lettura del testo (OCR), annotazioni, oscuramento, documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
-
-**Mancano:** firma digitale e confronto (M8).
+**Stato: M8** (firma digitale e confronto; M6, M7 e M8 da provare su iPhone). Funzionano: scanner (ricerca del foglio, scatto automatico, bordi a mano, sei filtri, Spiana, gomma, pulizia, firme), archivio e cartelle, lettore, 26 strumenti PDF, conversioni Word ed Excel nei due versi, firma digitale, confronto, copia di sicurezza, uso senza rete, lettura del testo (OCR), annotazioni, oscuramento, documenti lunghi (modo «Lungo»: una foto, più scatti o scorrimento continuo, unione e ritaglio automatici; lo scorrimento è ancora da provare su iPhone). Nell'app compaiono solo gli strumenti che funzionano.
 
 ## Lettura del testo
 - Parte da sola dopo il salvataggio (si spegne dalle Impostazioni), una pagina per volta; si ferma durante la scansione e riprende se l'app viene chiusa.
@@ -36,6 +34,17 @@ PaddleOCR small è stato scartato: con le foto difficili fa più errori del tiny
 - «Parola» e «Dati tipici» vedono solo il testo: non scrittura a mano, loghi, codici a barre, e sbagliano dove sbaglia la lettura. **Controllare sempre le pagine a occhio.**
 - Sulle pagine non toccate resta anche ciò che è fuori dal ritaglio, e «Rileggi preciso» non le rilegge.
 
+## Firma digitale
+- PAdES-B (`ETSI.CAdES.detached`, SHA-256, RSA), aggiunta in coda al file: l'originale e le firme di prima restano identici. L'app salva una copia «(firmato digitalmente)».
+- Certificato creato nell'app (RSA 2048, autofirmato, 5 anni) o da file .p12/.pfx. Resta nel telefono chiuso con la sua password, che si chiede a ogni firma; entra anche nella copia di sicurezza.
+- **Valore:** con il certificato creato qui non è una firma qualificata e non vale come una firma a mano; chi la apre vede «emittente sconosciuto».
+- **Limiti:** niente marca temporale (l'ora è quella del telefono) né controllo di revoca; solo RSA; niente smart card, CIE o firma remota; PDF con password da sbloccare prima; l'app non verifica le firme altrui. Verificata con OpenSSL e Poppler, non ancora con Adobe Reader.
+
+## Confronto
+- Testo parola per parola su tutto il documento, pagine abbinate anche se ne è stata inserita o tolta una; in più le zone che si vedono diverse (in grigio: un cambio di solo colore può sfuggire).
+- Le scansioni si leggono prima. Con il testo le pagine si riallineano (scala e spostamento); senza testo si corregge solo un piccolo spostamento.
+- **Limiti:** foto storte o ruotate danno falsi allarmi; pagine riordinate risultano tolte e aggiunte; gli errori di lettura compaiono come differenze.
+
 ## Word ed Excel
 Tutto scritto qui, sopra MuPDF: il motore leggero provato nella M0 perdeva bordi, elenchi, numeri di pagina e salti pagina. Caratteri compresi: Carlito (misure di Calibri), Caladea (Cambria) e quelli di MuPDF per Arial, Times e Courier; gli altri vengono sostituiti.
 - **PDF in Word:** testo che scorre, da modificare: paragrafi ricomposti, titoli, elenchi, tabelle, immagini, testa e piè di pagina. Limiti: il testo su più colonne torna su una; i disegni e i grafici diventano immagini; il testo verticale si perde; collegamenti, note e moduli non passano; l'impaginazione può spostarsi.
@@ -53,10 +62,11 @@ Banco OCR: `python3 scripts/banco-campioni.py`, poi `node scripts/banco-ocr.mjs 
 - `src/app/`: app. `archivio.js` (IndexedDB), `scanner.js`, `strumenti.js` (catalogo), `gesti.js` (pressione, swipe, sposta), `ui.js`, `motori.js`
 - `src/app/ocr.js`: coda di lettura e ricerca; `src/lib/lettura.js`: ordine di lettura e fusione
 - `src/lib/pdf-strumenti.js`: operazioni PDF e testo invisibile; `src/lib/pdf-segni.js`: annotazioni, ricerca dei dati e oscuramento (schermata in `src/app/segna.js`); `src/lib/immagini.js`: foglio, prospettiva, filtri
+- `src/lib/firma.js`: certificati e firma digitale (schermata in `src/app/firma-digitale.js`); `src/lib/differenze.js`: confronto (schermata in `src/app/confronta.js`)
 - `src/lib/struttura.js`: parole, linee e tabelle di una pagina PDF; `pdf-word.js` e `pdf-excel.js` scrivono i file di Office; `word-pdf.js` ed `excel-pdf.js` li leggono; `impagina.js` e `penna.js` dispongono e disegnano; `ooxml.js` e `numeri.js` sono comuni. Campioni: `python3 scripts/campioni-office.py` (Excel va poi aperto e salvato, per avere i risultati delle formule)
 - `src/workers/`: motori fuori dal thread della pagina
 - `src/prove/`: pagina di misura della M0, pubblicata in `/prove/`
 - `src/web/sw.js`: uso senza rete. Se cambi una libreria in `vendor/`, alza il numero di `MOTORI`
 
 ## Licenza
-AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, scanic e il modello DocCornerNet per i bordi del foglio (MIT), caratteri Onest, Carlito e Caladea (OFL).
+AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: node-forge (BSD), jsdiff (BSD), OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, scanic e il modello DocCornerNet per i bordi del foglio (MIT), caratteri Onest, Carlito e Caladea (OFL).

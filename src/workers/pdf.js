@@ -1,5 +1,5 @@
 import { servi } from "../lib/rpc.js";
-import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn } from "../lib/pdf-strumenti.js";
+import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn, haFirme } from "../lib/pdf-strumenti.js";
 import { leggiSegni, togliSegni, applicaSegni, parole, cercaSegreti, testoNormale, oscura } from "../lib/pdf-segni.js";
 const ms = () => performance.now();
 let mupdf;
@@ -19,6 +19,7 @@ function crea(n, segreto) {
 /* ---- app ---- */
 let letto; // documento aperto nel lettore
 let daLeggere; // documento aperto dalla lettura del testo, separato dal lettore
+let conf; // i due documenti messi a confronto
 let segnato; // documento aperto per annotare o oscurare: in memoria senza annotazioni, che le disegna la pagina
 const immagineDi = async (d, i, largo, extra = true) => {
   const p = d.loadPage(i), b = p.getBounds(), w0 = b[2] - b[0], h0 = b[3] - b[1], k = (h0 > w0 * 1.7 ? Math.min(largo, Math.sqrt((13e6 * w0) / h0)) : largo) / w0, x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, extra);
@@ -36,7 +37,7 @@ const inJpeg = async (px, lato, q) => {
 const byte = async (b) => new Uint8Array(await b.arrayBuffer());
 const senzaSegni = (d) => { for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); togliSegni(p); p.destroy(); } return d; };
 servi({
-  async info(blob, pw) { const d = apri(mupdf, await byte(blob), pw), r = { pagine: d.countPages(), copertina: await jpeg(await immagineDi(d, 0, 180), 0.8), titolo: d.getMetaData("info:Title") || "", autore: d.getMetaData("info:Author") || "" }; d.destroy(); return r; },
+  async info(blob, pw) { const d = apri(mupdf, await byte(blob), pw), r = { firmato: haFirme(d), pagine: d.countPages(), copertina: await jpeg(await immagineDi(d, 0, 180), 0.8), titolo: d.getMetaData("info:Title") || "", autore: d.getMetaData("info:Author") || "" }; d.destroy(); return r; },
   async leggi(blob, pw) { letto?.destroy(); letto = null; letto = apri(mupdf, await byte(blob), pw); const m = []; for (let i = 0; i < letto.countPages(); i++) { const p = letto.loadPage(i), b = p.getBounds(); m.push([b[2] - b[0], b[3] - b[1]]); p.destroy(); } return m; },
   async pagina(i, largo) { if (!letto) throw new Error("chiuso"); const b = await createImageBitmap(await immagineDi(letto, i, largo)); return { b, __trasferisci: [b] }; },
   async foto(i, dpi, tipo, q) { const p = letto.loadPage(i), b = p.getBounds(); p.destroy(); const id = await immagineDi(letto, i, Math.min(5000, ((b[2] - b[0]) * dpi) / 72)), c = new OffscreenCanvas(id.width, id.height); c.getContext("2d").putImageData(id, 0, 0); const f = await c.convertToBlob({ type: tipo, quality: q }); c.width = c.height = 0; return f; },
@@ -64,6 +65,20 @@ servi({
     d.destroy(); return { trovati, senzaTesto };
   },
   async segnaOscura(blob, segni, segreti) { const d = apri(mupdf, await byte(blob)), r = oscura(mupdf, d, segni, segreti); d.destroy(); const { by, ...resto } = r; return { ...resto, blob: new Blob([by], { type: "application/pdf" }) }; },
+  // la libreria dei certificati si carica solo quando serve
+  async certificatoCrea(o) { const by = await (await import("../lib/firma.js")).creaCertificato(o); return by; },
+  async certificatoInfo(p12, password) { const { apriCertificato } = await import("../lib/firma.js"), { nome, emittente, autofirmato, scade, der } = apriCertificato(p12, password); return { nome, emittente, autofirmato, scade: scade.getTime(), der }; },
+  async firmaDigitale(blob, o) { const { firmaPdf } = await import("../lib/firma.js"), by = await firmaPdf(mupdf, await byte(blob), o); return new Blob([by], { type: "application/pdf" }); },
+  async confApri(x, y) {
+    conf?.d.forEach((d) => d.destroy()); conf = null;
+    const d = [apri(mupdf, await byte(x.blob), x.pw), apri(mupdf, await byte(y.blob), y.pw)], l = await import("../lib/differenze.js"), r = l.confronta(mupdf, d[0], d[1]);
+    conf = { d, coppie: r.coppie, punti: r.punti, l };
+    const misure = d.map((z) => Array.from({ length: z.countPages() }, (_, i) => { const p = z.loadPage(i), b = p.getBounds(); p.destroy(); return [b[2] - b[0], b[3] - b[1]]; }));
+    return { coppie: r.coppie, cambi: r.cambi, senzaTesto: r.senzaTesto, misure };
+  },
+  confCoppia(k) { const [i, j] = conf.coppie[k]; return conf.l.confrontaPagine(mupdf, conf.d[0], conf.d[1], i, j, conf.punti[k]); },
+  async confPagina(lato, i, largo) { const b = await createImageBitmap(await immagineDi(conf.d[lato], i, largo)); return { b, __trasferisci: [b] }; },
+  confChiudi() { conf?.d.forEach((d) => d.destroy()); conf = null; },
   async strumento(nome, file, opz) {
     const ds = []; for (const f of file) ds.push(apri(mupdf, await byte(f.blob), f.pw));
     for (const f of opz?.firme || []) f.by = await byte(f.blob);

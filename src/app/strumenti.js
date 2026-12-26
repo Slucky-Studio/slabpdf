@@ -1,8 +1,9 @@
 // Catalogo: compaiono solo gli strumenti che funzionano davvero.
 import { $, $$, ui, u, ic, apri, chiudi, nota, chiediPw, condividi, pag, peso, nomeFile, esc } from "./ui.js";
 import { chiedi } from "./motori.js"; import { leggiFile } from "./archivio.js"; import { sposta } from "./gesti.js";
-import { firmaSu } from "./extra.js";
+import { firmaSu } from "./extra.js"; import { firmaDigitale } from "./firma-digitale.js"; import { mostraConfronto } from "./confronta.js";
 const P = "pag:Quali pagine";
+const AVVISO_FIRMA = "Il PDF di partenza era firmato digitalmente: in questa copia la firma non vale più";
 export const CAT = [
   ["Organizza", "b", [
     ["Unisci", "unisci", "Mette più PDF in un solo documento, nell'ordine che vedi.", ["files"], "Uniti"],
@@ -12,10 +13,12 @@ export const CAT = [
     ["Elimina pagine", "cestino", "Toglie le pagine scelte. L'originale resta.", ["doc", P], "Ridotto"],
     ["Ruota", "ruota", "Gira le pagine scelte.", ["doc", P, "seg:verso:Verso:A destra|A sinistra|Capovolgi"], "Ruotato"],
     ["Numeri pagina", "num", "Aggiunge il numero a ogni pagina.", ["doc", "seg:dove:Dove:In basso|In basso a destra|In alto", "seg:formato:Formato:1|1 di 3|Pagina 1"], "Con numeri"],
-    ["Ritaglia", "forbici", "Nasconde i margini. Il contenuto tagliato resta nel file.", ["doc", "range:mm:Margine da togliere:1:50:10: mm"], "Ritagliato"]]],
+    ["Ritaglia", "forbici", "Nasconde i margini. Il contenuto tagliato resta nel file.", ["doc", "range:mm:Margine da togliere:1:50:10: mm"], "Ritagliato"],
+    ["Confronta", "confr", "Mette a confronto due PDF: parole cambiate e differenze che si vedono.", ["due"], ""]]],
   ["Modifica", "i", [
     ["Annota", "evid", "Evidenzia, sottolinea, disegna, scrivi testo e note. Si possono cancellare anche dopo.", ["doc"], ""],
     ["Firma", "firma", "Metti la tua firma su una o più pagine. L'originale resta.", ["doc"], "Firmato"],
+    ["Firma digitale", "cert", "Firma con un certificato: se poi il PDF viene modificato, si vede. L'originale resta.", ["doc"], ""],
     ["Filigrana", "goccia", "Una scritta leggera su tutte le pagine.", ["doc", "testo:scritta:Scritta:COPIA", "range:trasparenza:Trasparenza:10:95:75:%", "seg:direzione:Direzione:Diagonale|Dritta"], "Filigrana"],
     ["Intestazioni", "testo", "Testo in alto e in basso su ogni pagina.", ["doc", "testo:alto:In alto:", "testo:basso:In basso:", "sw:data:Aggiungi la data di oggi:0"], "Intestato"],
     ["Proprietà", "matita", "Titolo e autore scritti dentro il file.", ["doc", "testo:titolo:Titolo:", "testo:autore:Autore:", "sw:pulisci:Cancella gli altri dati nascosti:1"], "Proprietà"]]],
@@ -44,7 +47,7 @@ const pwNote = new Map(); export const pwDi = (d) => pwNote.get(d.id);
 export async function conPw(d, f) { let pw = pwNote.get(d.id), sb = false; for (;;) try { const r = await f(pw); if (pw) pwNote.set(d.id, pw); return r; } catch (e) { if (!/^PASSWORD/.test(e.message)) throw e; pw = await chiediPw(d.n, sb || e.message !== "PASSWORD"); sb = true; if (pw === null) return null; } }
 const NIENTE = { Dividi: "non c'è niente da dividere", Riordina: "non c'è niente da spostare", "Estrai pagine": "l'hai già così com'è", "Elimina pagine": "se la togli non resta nulla" };
 export function strumento(nome, parti) {
-  const t = T[nome], multi = t.o.includes("files"), ok = A.docs.filter((d) => d); let sc = parti || (multi ? [] : ok.slice(0, 1)), foto = [], uff = null, io = 0;
+  const t = T[nome], multi = t.o.includes("files"), ok = A.docs.filter((d) => d); let sc = parti ? [...parti] : multi || t.o.includes("due") ? [] : ok.slice(0, 1), foto = [], uff = null, io = 0;
   $("#tt").textContent = nome; ui.vai("tool"); const tc = $("#tc"); tc.classList.toggle("toglie", nome === "Elimina pagine"); let tratti = [[1, sc[0]?.p || 1]];
   const riga = (d, a) => A.rigaDoc(d, a);
   const dis = async () => {
@@ -55,6 +58,7 @@ export function strumento(nome, parti) {
     tc.innerHTML = `<p class="nota2">${t.d}</p>` + t.o.map((o) => {
       const [k, id, l, a, b, c, un] = o.split(":");
       if (k === "doc" || k === "files") return `<div class="lastra el"><header><h2>${multi ? "Documenti" : "Documento"}</h2><button class="link" data-camb>${multi ? "Aggiungi" : "Cambia"}</button></header><div id="scelti">${sc.map((d) => riga(d, multi ? "togli" : "camb")).join("") || '<p class="vuoto">Aggiungi almeno 2 documenti.</p>'}</div></div>`;
+      if (k === "due") return ["Prima", "Dopo"].map((z, i) => `<div class="lastra el"><header><h2>${z}</h2>${sc[i] ? `<button class="link" data-lato="${i}">Cambia</button>` : ""}</header>${sc[i] ? riga(sc[i], "x").replace("<button ", `<button data-lato="${i}" `) : `<button class="voce" data-lato="${i}"><div><b>Scegli il documento</b></div></button>`}</div>`).join("");
       if (k === "foto") return `<button class="lastra sw" id="scf"><span>${foto.length ? (foto.length === 1 ? "1 foto scelta" : foto.length + " foto scelte") : "Scegli le foto"}</span>${u("va").replace("<svg", '<svg style="width:18px"')}</button>`;
       if (k === "uff") return `<button class="lastra sw" id="scu"><span>${uff ? esc(uff.name) : "Scegli il file " + id}</span>${u("va").replace("<svg", '<svg style="width:18px"')}</button>`;
       if (sola && (k === "pag" || k === "ord" || id === "modo" && nome === "Dividi" || niente && k !== "doc")) return "";
@@ -71,6 +75,7 @@ export function strumento(nome, parti) {
     if ($("#scu")) $("#scu").onclick = () => A.scegliUfficio(t.o[0].slice(4), (f) => { uff = f; dis(); });
     tc.querySelectorAll("[data-togli]").forEach((b) => (b.onclick = () => { sc = sc.filter((d) => d.id !== b.dataset.togli); dis(); }));
     tc.querySelectorAll("[data-camb]").forEach((b) => (b.onclick = () => multi ? scegliTanti() : scegliUno()));
+    tc.querySelectorAll("[data-lato]").forEach((b) => (b.onclick = () => scegliUno((d) => { sc[+b.dataset.lato] = d; dis(); })));
     if ($("#fai")) $("#fai").onclick = fai;
     const g = tc.querySelector(".pgg[data-pag],.pgg[data-ord]");
     if (g && sc[0]) {
@@ -91,10 +96,10 @@ export function strumento(nome, parti) {
   }
   const usaDoc = (d) => { sc = [d]; tratti = [[1, d.p || 1]]; dis(); };
   const piu = `<button class="tondo lastra" id="piuu" aria-label="Importa un documento nuovo">${u("piu")}</button>`;
-  function scegliUno() {
+  function scegliUno(poi = usaDoc) {
     apri("Scegli un documento", `<div class="lastra el">${A.docs.map((d) => riga(d, "pr")).join("") || '<p class="vuoto">Non hai ancora documenti: usa il +.</p>'}</div>`, (f) => {
-      f.querySelectorAll("[data-pr]").forEach((z) => (z.onclick = () => { chiudi(); usaDoc(A.docs.find((x) => x.id === z.dataset.pr)); }));
-      $("#piuu").onclick = () => A.importa((n) => { if (n.length) usaDoc(n[0]); });
+      f.querySelectorAll("[data-pr]").forEach((z) => (z.onclick = () => { chiudi(); poi(A.docs.find((x) => x.id === z.dataset.pr)); }));
+      $("#piuu").onclick = () => A.importa((n) => { if (n.length) { chiudi(); poi(n[0]); } });
     }, piu);
   }
   /** Unisci: si spuntano tutti i documenti che servono; con + se ne importano di nuovi. */
@@ -130,6 +135,8 @@ export function strumento(nome, parti) {
   const fai = async () => {
     if (nome === "Annota" || nome === "Oscura") return A.segna(sc[0], nome === "Annota" ? "annota" : "oscura");
     if (nome === "Firma") return sc[0] ? firmaPdf(sc[0]) : nota("Scegli un documento");
+    if (nome === "Firma digitale") return firmaDigitale(sc[0]);
+    if (nome === "Confronta") return confrontaDue();
     const o = {}, es = $("#es"), b = $("#fai"); tc.querySelectorAll("[data-id]").forEach((e) => (o[e.dataset.id] = e.classList.contains("segm") ? e.querySelector("[aria-pressed=true]").textContent : e.type === "range" ? +e.value : e.tagName === "INPUT" ? e.value.trim() : e.getAttribute("aria-checked") === "true"));
     if (nome === "Dividi") o.intervalli = tratti;
     if (!multi && sc[0]?.p === 1 && t.o.includes(P)) o.pagine = [0];
@@ -161,18 +168,37 @@ export function strumento(nome, parti) {
         const png = o.tipo === "PNG", f = []; for (const [i, p] of o.pagine.entries()) { $("#lav").textContent = `Pagina ${i + 1} di ${o.pagine.length}`; f.push(new File([await chiedi("pdf", "foto", [p, o.qualita === "Alta" ? 300 : 150, png ? "image/png" : "image/jpeg", 0.88])], `${nomeFile(sc[0].n)} ${p + 1}.${png ? "png" : "jpg"}`, { type: png ? "image/png" : "image/jpeg" })); }
         es.innerHTML = `<div class="lastra campo"><b>${f.length === 1 ? "1 foto pronta" : f.length + " foto pronte"}, ${peso(f.reduce((a, x) => a + x.size, 0))}</b><button class="pieno grande" id="cf">Salva o condividi</button></div>`; $("#cf").onclick = () => condividi(f);
       } else {
-        const file = []; for (const d of sc) { const blob = await leggiFile(d.id), x = await conPw(d, (pw) => chiedi("pdf", "info", [blob, pw])); if (!x) { es.innerHTML = ""; return; } file.push({ blob, pw: pwNote.get(d.id) }); }
+        const file = []; let firmato = false; for (const d of sc) { const blob = await leggiFile(d.id), x = await conPw(d, (pw) => chiedi("pdf", "info", [blob, pw])); if (!x) { es.innerHTML = ""; return; } firmato ||= x.firmato; file.push({ blob, pw: pwNote.get(d.id) }); }
         if (nome === "Sblocca" && !file[0].pw) throw new Error("Questo PDF non ha una password");
         const r = await chiedi("pdf", "strumento", [nome, file, o]);
         if (r.testo) mostraTesto(es, sc[0], r.testo);
         else {
           const n = [], base = multi ? sc[0].n + " e altri" : sc[0].n; for (const [i, f] of r.file.entries()) { const d = await A.aggiungiPdf(`${base} (${t.r.toLowerCase()}${r.file.length > 1 ? " " + (i + 1) : ""})`, f.blob, { pw: nome === "Password" ? o.pw : nome === "Sblocca" ? undefined : file[0].pw, c: sc[0].c }); n.push(d); }
-          fatto(n, r.info || (nome === "Comprimi" ? (n[0].size < sc[0].size * 0.97 ? `Da ${peso(sc[0].size)} a ${peso(n[0].size)}` : "Questo file era già leggero: non si riduce di più") : ""));
+          fatto(n, [r.info || (nome === "Comprimi" ? (n[0].size < sc[0].size * 0.97 ? `Da ${peso(sc[0].size)} a ${peso(n[0].size)}` : "Questo file era già leggero: non si riduce di più") : ""), firmato ? AVVISO_FIRMA : ""].filter(Boolean).join(". "));
         }
       }
     } catch (e) { es.innerHTML = `<div class="lastra campo"><b style="margin:0">Non riuscito. ${esc(e.message)}.</b></div>`; } finally { b.disabled = false; b.scrollIntoView({ block: "end", behavior: "smooth" }); }
     function fatto(n, info) { es.innerHTML = `<div class="lastra el"><header><h2>Fatto</h2></header>${info ? `<p class="nota2" style="margin:10px 14px 4px">${info}.</p>` : ""}${n.map((d) => riga(d)).join("")}</div>`; }
   };
+  /** Il confronto ha bisogno del testo: le scansioni non ancora lette si leggono prima. */
+  async function confrontaDue() {
+    const es = $("#es"), b = $("#fai"); if (!sc[0] || !sc[1]) return nota("Scegli i due documenti"); if (sc[0].id === sc[1].id) return nota("Hai scelto due volte lo stesso documento");
+    const lavora = (z) => (es.innerHTML = `<div class="lastra campo"><b style="margin:0" id="lav"><span class="attesa"></span>${z}</b></div>`);
+    b.disabled = true; lavora("Ci sto lavorando");
+    try {
+      const file = []; let letta = false;
+      for (const d of sc.slice(0, 2)) {
+        let blob = await leggiFile(d.id); const senza = await conPw(d, (pw) => chiedi("pdf", "senzaTesto", [blob, pw])), pw = pwNote.get(d.id); if (!senza) { es.innerHTML = ""; return; }
+        const gia = A.testoLetto(d);
+        if (senza.length && !pw && !(gia && gia.m !== "errore" && gia.t.length && !gia.solo && senza.every((i) => !gia.t[i]?.trim()))) {
+          // se la lettura non riesce si confrontano le immagini
+          await A.leggiTesto(d, "leggero", (l) => { const z = $("#lav"); if (z) z.innerHTML = `<span class="attesa"></span>Leggo ${esc(d.n)}: pagina ${l.i + 1} di ${l.n}`; }).catch(() => {}); blob = await leggiFile(d.id); lavora("Ci sto lavorando");
+        }
+        const m = A.testoLetto(d)?.m; letta ||= m === "leggero" || m === "preciso"; file.push({ n: d.n, blob, pw });
+      }
+      es.innerHTML = ""; mostraConfronto(file, letta, mostraTesto);
+    } catch (e) { es.innerHTML = `<div class="lastra campo"><b style="margin:0">Non riuscito. ${esc(e.message)}.</b></div>`; } finally { b.disabled = false; }
+  }
   dis();
 }
 /** Testo con Copia e Condividi, come .txt o .md. */
@@ -186,13 +212,14 @@ export function mostraTesto(es, d, testo, info = "") {
 export async function firmaPdf(d, da = 0, poi) {
   try {
     const blob = await leggiFile(d.id), mis = await conPw(d, (pw) => chiedi("pdf", "leggi", [blob, pw])); if (!mis) return;
+    const { firmato } = await chiedi("pdf", "info", [blob, pwNote.get(d.id)]);
     firmaSu({
       n: mis.length, da,
       async tela(i) { const { b } = await chiedi("pdf", "pagina", [i, 1600]), c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); b.close(); return c; },
       async salva(tutte) {
         const firme = tutte.flatMap((l, pag) => l.map(({ blob, x, y, w }) => ({ pag, blob, x, y, w }))); if (!firme.length) return nota("Aggiungi almeno una firma");
         const pw = pwNote.get(d.id), r = await chiedi("pdf", "strumento", ["Firma", [{ blob: await leggiFile(d.id), pw }], { firme }]);
-        const n = await A.aggiungiPdf(`${d.n} (firmato)`, r.file[0].blob, { pw, c: d.c }); ui.indietro(); poi ? poi(n) : nota("Salvato: " + n.n);
+        const n = await A.aggiungiPdf(`${d.n} (firmato)`, r.file[0].blob, { pw, c: d.c }); ui.indietro(); poi ? poi(n) : nota("Salvato: " + n.n); if (firmato) nota(AVVISO_FIRMA);
       },
     });
   } catch (e) { nota("Non riesco ad aprirlo: " + e.message); }

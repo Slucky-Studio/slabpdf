@@ -9,10 +9,12 @@ export function apri(mupdf, by, pw) {
   return d;
 }
 const salva = (d, opz = "garbage=3,compress") => d.saveToBuffer(opz).asUint8Array().slice();
-const riquadro = (p) => { const l = (o) => { const a = o && o.isArray() ? [0, 1, 2, 3].map((i) => o.get(i).asNumber()) : null; return a && [Math.min(a[0], a[2]), Math.min(a[1], a[3]), Math.max(a[0], a[2]), Math.max(a[1], a[3])]; }; const m = l(p.getInheritable("MediaBox")) || [0, 0, 595, 842], c = l(p.getInheritable("CropBox")); return c ? [Math.max(m[0], c[0]), Math.max(m[1], c[1]), Math.min(m[2], c[2]), Math.min(m[3], c[3])] : m; };
-const giro = (p) => { const r = p.getInheritable("Rotate"); return (((r.isNumber() ? r.asNumber() : 0) % 360) + 360) % 360; };
+export const riquadro = (p) => { const l = (o) => { const a = o && o.isArray() ? [0, 1, 2, 3].map((i) => o.get(i).asNumber()) : null; return a && [Math.min(a[0], a[2]), Math.min(a[1], a[3]), Math.max(a[0], a[2]), Math.max(a[1], a[3])]; }; const m = l(p.getInheritable("MediaBox")) || [0, 0, 595, 842], c = l(p.getInheritable("CropBox")); return c ? [Math.max(m[0], c[0]), Math.max(m[1], c[1]), Math.min(m[2], c[2]), Math.min(m[3], c[3])] : m; };
+export const giro = (p) => { const r = p.getInheritable("Rotate"); return (((r.isNumber() ? r.asNumber() : 0) % 360) + 360) % 360; };
 const WIN = { "€": 128, "‚": 130, "„": 132, "…": 133, "‘": 145, "’": 146, "“": 147, "”": 148, "•": 149, "–": 150, "—": 151 };
 const codifica = (s) => [...s].map((c) => { const n = WIN[c] || c.codePointAt(0); return n < 256 ? "\\" + n.toString(8).padStart(3, "0") : "?"; }).join("");
+/** Matrice che porta dalle coordinate della pagina come la si vede (y in su) a quelle del PDF. */
+export const versoPagina = ([x0, y0, x1, y1], r) => ({ 0: [1, 0, 0, 1, x0, y0], 90: [0, 1, -1, 0, x1, y0], 180: [-1, 0, 0, -1, x1, y1], 270: [0, -1, 1, 0, x0, y1] })[r];
 function penna(mupdf, d) {
   const f = new mupdf.Font("Helvetica"), rif = d.addSimpleFont(f, "Latin"), gs = {};
   return {
@@ -20,7 +22,7 @@ function penna(mupdf, d) {
     /** Scrive sopra la pagina i, in coordinate di come la si vede (anche se è ruotata). */
     scrivi(i, crea, alfa = 1, immagini = [], segno = null, caratteri = []) {
       const p = d.findPage(i), [x0, y0, x1, y1] = riquadro(p), r = giro(p), L = r % 180 ? y1 - y0 : x1 - x0, A = r % 180 ? x1 - x0 : y1 - y0;
-      const m = { 0: [1, 0, 0, 1, x0, y0], 90: [0, 1, -1, 0, x1, y0], 180: [-1, 0, 0, -1, x1, y1], 270: [0, -1, 1, 0, x0, y1] }[r];
+      const m = versoPagina([x0, y0, x1, y1], r);
       const vecchie = p.getInheritable("Resources"), ris = d.newDictionary(); // copia: le risorse possono essere condivise fra pagine
       if (vecchie.isDictionary()) vecchie.forEach((v, k) => ris.put(k, v));
       for (const [tipo, nome, val] of [["Font", "SlabF", rif], ...caratteri.map(([n, v]) => ["Font", n, v]), ["ExtGState", "SlabG" + Math.round(alfa * 100), (gs[alfa] ||= d.addObject({ ca: alfa, CA: alfa }))]]) { const n = d.newDictionary(), o = ris.get(tipo); if (o.isDictionary()) o.forEach((v, k) => n.put(k, v)); n.put(nome, val); ris.put(tipo, n); }
@@ -48,6 +50,8 @@ const strato = (p) => { const c = p.get("Contents"); let r = null; if (c.isArray
 export const haStrato = (d, i) => !!strato(d.findPage(i));
 /** Firmato digitalmente o cifrato: riscriverlo rovinerebbe la firma o i permessi. */
 export function intoccabile(d) { const t = d.getTrailer(), r = t.get("Root"), f = r.get("AcroForm"), s = f.isDictionary() ? f.get("SigFlags") : null; return !t.get("Encrypt").isNull() || !r.get("Perms").isNull() || !!(s && s.isNumber() && s.asNumber() & 1); }
+/** C'è almeno una firma digitale già messa. */
+export function haFirme(d) { const f = d.getTrailer().get("Root").get("AcroForm"); if (!f.isDictionary()) return false; const s = f.get("SigFlags"); return s.isNumber() && !!(s.asNumber() & 1); }
 /** `pagine`: { numero: righe }, righe come le dà lib/lettura.js. Rileggere una pagina sostituisce il testo di prima. */
 export function mettiTesto(mupdf, d, pagine) {
   const k = penna(mupdf, d); let car;

@@ -70,6 +70,7 @@ function legaGomma() {
 }
 /* ---- firme salvate ---- */
 const leggi = async () => (await leggiVario("firme").catch(() => 0)) || [];
+export const firmeSalvate = leggi;
 const scrivi = (l) => salvaVario("firme", l.length ? l : undefined);
 /** Ritaglia al tratto, con un filo di margine. */
 function stretta(c) {
@@ -145,11 +146,13 @@ function dellaScansione() {
 async function pagina(i) {
   const io = P; io.i = i; io.pronta = false; $$("#pcarta .fm").forEach((z) => z.remove()); $$("#pfila button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.i === i));
   const c = await io.b.tela(i); if (io !== P || io.i !== i) return; const t = $("#ptela"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0);
-  io.firme = io.tutte[i] ||= io.b.firme ? await io.b.firme(c) : []; c.width = c.height = 0; stendi($("#pbanco"), $("#pcarta"), t.width, t.height); io.pronta = true; await segnaFirme();
+  io.firme = io.tutte[i] ||= io.b.firme ? await io.b.firme(c, i) : []; c.width = c.height = 0; stendi($("#pbanco"), $("#pcarta"), t.width, t.height); io.pronta = true; await segnaFirme();
 }
 async function apriPosa() {
   const b = prossimo || dellaScansione(); prossimo = null; if (!b) return ui.indietro();
   P = { b, i: 0, giro: b.giro || 0, tutte: [], firme: [] };
+  // la stessa schermata serve la firma disegnata e il timbro della firma digitale
+  $("#ptit").textContent = b.titolo || "Firma"; $("#pdice").textContent = b.nota || "Trascina la firma dove serve. Per ingrandirla tira il pallino blu."; $("#pnuova").textContent = b.bottone || "Aggiungi firma"; $("#pfatto").textContent = b.fine || "Fatto"; $("#pfatto").disabled = false;
   $("#pfila").hidden = b.n < 2; $("#pbanco").classList.toggle("con", b.n > 1); $("#pfila").innerHTML = b.n > 1 ? Array.from({ length: b.n }, (_, i) => `<button data-i="${i}" aria-label="Pagina ${i + 1}">${i + 1}</button>`).join("") : "";
   $("#ptela").width = $("#ptela").height = 0; const io = P; await pagina(b.da || 0); if (io === P && !P.tutte.some((l) => l?.length)) apriFirme(metti);
 }
@@ -165,7 +168,7 @@ function legaPosa() {
     const w = m.f.w * W, h = w * m.r; Object.assign(m.el.style, { left: m.f.x * W - w / 2 + "px", top: m.f.y * H - h / 2 + "px", width: w + "px", height: h + "px" });
   };
   c.onpointerup = c.onpointercancel = () => (m = null);
-  $("#pnuova").onclick = () => apriFirme(metti);
+  $("#pnuova").onclick = () => { if (!P?.pronta) return; if (!P.b.aggiungi) return apriFirme(metti); P.b.aggiungi(P.tutte, P.i); segnaFirme(); };
   $("#pfila").onclick = (e) => { const b = e.target.closest("button"); if (b && P) pagina(+b.dataset.i).catch((z) => nota(z.message)); };
   $("#pfatto").onclick = async () => { if (!P?.pronta) return; try { await P.b.salva(Array.from({ length: P.b.n }, (_, i) => P.tutte[i] || [])); } catch (e) { nota("Non salvato: " + e.message); } };
   ui.entra.posa = () => apriPosa().catch((e) => nota("Non riesco ad aprire la pagina: " + e.message)); ui.esce.posa = () => { P = null; segnaFirme(); };
