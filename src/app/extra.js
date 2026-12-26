@@ -168,7 +168,7 @@ function legaPosa() {
     const w = m.f.w * W, h = w * m.r; Object.assign(m.el.style, { left: m.f.x * W - w / 2 + "px", top: m.f.y * H - h / 2 + "px", width: w + "px", height: h + "px" });
   };
   c.onpointerup = c.onpointercancel = () => (m = null);
-  $("#pnuova").onclick = () => { if (!P?.pronta) return; if (!P.b.aggiungi) return apriFirme(metti); P.b.aggiungi(P.tutte, P.i); segnaFirme(); };
+  $("#pnuova").onclick = () => { if (!P) return; if (!P.b.aggiungi) return apriFirme(metti); if (!P.pronta) return; P.b.aggiungi(P.tutte, P.i); segnaFirme(); };
   $("#pfila").onclick = (e) => { const b = e.target.closest("button"); if (b && P) pagina(+b.dataset.i).catch((z) => nota(z.message)); };
   $("#pfatto").onclick = async () => { if (!P?.pronta) return; try { await P.b.salva(Array.from({ length: P.b.n }, (_, i) => P.tutte[i] || [])); } catch (e) { nota("Non salvato: " + e.message); } };
   ui.entra.posa = () => apriPosa().catch((e) => nota("Non riesco ad aprire la pagina: " + e.message)); ui.esce.posa = () => { P = null; segnaFirme(); };
