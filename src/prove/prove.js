@@ -162,7 +162,7 @@ $("#memoria").onclick = async (ev) => {
 
 /* ---------- 4. senza rete ---------- */
 $("#copia").onclick = async (ev) => {
-  const t = [`SlabPDF M0, versione ${document.body.dataset.versione}`, ...Object.values(reg.esiti).map((e) => `${SEGNO[e.stato]} ${e.titolo}: ${e.testo}`)].join("\n"), b = ev.currentTarget;
+  const t = [`OmniPDF M0, versione ${document.body.dataset.versione}`, ...Object.values(reg.esiti).map((e) => `${SEGNO[e.stato]} ${e.titolo}: ${e.testo}`)].join("\n"), b = ev.currentTarget;
   try { await navigator.clipboard.writeText(t); b.textContent = "Copiati: incollali nella chat"; } catch { let p = $("#testo-copia"); if (!p) { p = document.createElement("pre"); p.id = "testo-copia"; $("main").append(p); } p.textContent = t; p.scrollIntoView(); b.textContent = "Seleziona il testo qui sopra"; }
   setTimeout(() => (b.textContent = "Copia i risultati"), 4000);
 };

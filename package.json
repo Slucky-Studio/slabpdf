@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-or-later",
-  "description": "SlabPDF: scanner e strumenti PDF in una PWA privata, tutto in locale",
+  "description": "OmniPDF: scanner e strumenti PDF in una PWA privata, tutto in locale",
   "scripts": {
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",

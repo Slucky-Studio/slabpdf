@@ -1,4 +1,6 @@
-# SlabPDF
+# OmniPDF
+
+Prima si chiamava SlabPDF: indirizzo, repository e archivio sul telefono (`slabpdf`) restano quelli, così i documenti non si perdono.
 
 PWA privata per iPhone: scanner di documenti e strumenti PDF, tutto elaborato sul telefono.
 

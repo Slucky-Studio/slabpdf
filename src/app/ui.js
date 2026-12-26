@@ -18,7 +18,7 @@ export const ui = { qui: "home", via: [], entra, esce,
   vai(id, torna) {
     const prima = ui.qui; if (!torna && id !== prima) ui.via.push(prima); if (SCHEDE.includes(id)) ui.via = []; ui.qui = id;
     $$(".s").forEach((s) => s.classList.toggle("on", s.id === id)); if (!torna) $("#" + id).scrollTop = 0;
-    const pieno = !SCHEDE.includes(id); $("#barra").hidden = $("#luce").hidden = pieno; $("#nota").classList.remove("on");
+    const pieno = !SCHEDE.includes(id); $("#barra").hidden = $("#luce").hidden = pieno; if (!$("#nota").classList.contains("con")) $("#nota").classList.remove("on");
     ui.indica?.(id);
     if (prima !== id) { esce[prima]?.(id); entra[id]?.(torna); }
   },

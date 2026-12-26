@@ -1,4 +1,4 @@
-// Motore immagini di SlabPDF: bordi, prospettiva, bianco e nero ad alto contrasto.
+// Motore immagini di OmniPDF: bordi, prospettiva, bianco e nero ad alto contrasto.
 // Riceve `cv` (OpenCV.js) dall'esterno: funziona sia nel worker sia nei test.
 import { scala, misura } from "./misure.js";
 

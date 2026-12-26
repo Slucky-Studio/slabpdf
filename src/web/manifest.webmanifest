@@ -1,2 +1,2 @@
-{ "name": "SlabPDF", "short_name": "SlabPDF", "lang": "it", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#f3dcdc", "theme_color": "#f3dcdc",
+{ "name": "OmniPDF", "short_name": "OmniPDF", "lang": "it", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#f3dcdc", "theme_color": "#f3dcdc",
   "icons": [{ "src": "icone/icona-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icone/icona-512.png", "sizes": "512x512", "type": "image/png" }] }
