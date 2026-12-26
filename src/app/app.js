@@ -139,7 +139,8 @@ async function mettiIn(d, c) { const prima = d.c; d.c = c; await AR.cambiaDoc(d)
 // Eliminare sposta in «Eliminati di recente» per 7 giorni: file, testo e annotazioni restano dove sono.
 const GIORNI = 7, DURATA = GIORNI * 864e5;
 let cestino = [];
-async function cancellaPerSempre(l) { for (const d of l) { await AR.eliminaDoc(d.id); OCR.dimentica(d.id); cestino = cestino.filter((x) => x !== d); A.docs = A.docs.filter((x) => x !== d); } }
+async function cancellaPerSempre(l) { $("#annullo").classList.remove("on"); // dopo «per sempre» non resta niente da annullare
+  for (const d of l) { await AR.eliminaDoc(d.id); OCR.dimentica(d.id); cestino = cestino.filter((x) => x !== d); A.docs = A.docs.filter((x) => x !== d); } }
 const scaduti = () => cancellaPerSempre(cestino.filter((d) => Date.now() - d.via > DURATA)).catch(() => {});
 async function ripristinaDoc(l) {
   for (const d of l) {
