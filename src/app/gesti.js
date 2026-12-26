@@ -18,7 +18,7 @@ export function scorri(ui) {
     const t = e.target; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; W = app.clientWidth; scheda = SCHEDE.includes(ui.qui);
     const x = x0 - app.getBoundingClientRect().left;
     if (scheda) { if (!t.closest("#barra") && x > BORDO && x < W - BORDO) return; }
-    else if (t.closest("input,.filtri,.fila,.presa,#area,.banco,.zoomato,[data-ord],.letto")) return;
+    else if (t.closest("input,textarea,.filtri,.fila,.sfoglia,#sopz,.presa,#area,.banco,.zoomato,[data-ord],.letto")) return;
     t0 = performance.now(); st = 1;
   }, { passive: true });
   app.addEventListener("touchmove", (e) => {

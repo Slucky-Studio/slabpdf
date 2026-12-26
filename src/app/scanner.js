@@ -129,6 +129,7 @@ async function componi(p, lato, senzaFirme) {
 async function mostra() {
   if (!pagine.length) return ui.indietro(); ora = Math.max(0, Math.min(ora, pagine.length - 1)); const p = pagine[ora], io = ++giroN;
   $("#titrev").textContent = `Pagina ${ora + 1} di ${pagine.length}`; $("#fila").hidden = pagine.length < 2; $("#fila").innerHTML = pagine.map((_, i) => `<button data-i="${i}" aria-pressed="${i === ora}" aria-label="Pagina ${i + 1}">${i + 1}</button>`).join("");
+  $("#fg").classList.toggle("sfoglia", pagine.length > 1); $("#fila [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   const alta = !p.attesa && !!p.lunga; $("#formato").hidden = !alta; $("#rev").classList.toggle("lunga", alta); $("#nomeformato").textContent = p.a4 ? "Divisa in fogli A4" : "Una pagina lunga";
   $("#nomefiltro").textContent = FI.find((f) => f[1] === p.filtro)?.[0] || ""; $("#indie").style.visibility = p.storia?.length ? "" : "hidden"; $("#rev").classList.toggle("attende", !!p.attesa);
   try {
@@ -139,6 +140,25 @@ async function mostra() {
     if (p.attesa) return; c = await componi(p, 1800);
     if (io !== giroN) return; metti(c); c.width = c.height = 0; d.dataset.pagina = ora;
   } catch (e) { nota("Non riesco a mostrare la pagina: " + e.message); }
+}
+let scorso = false; // un dito che ha appena sfogliato non apre l'anteprima
+function sfoglia() {
+  const fg = $("#fg"), q = $("#quadro"); let x0 = null, y0, dx = 0, t0, va = false;
+  const metti = (x, anima) => { q.classList.toggle("scorre", anima); q.style.transform = x ? `translateX(${x}px)` : ""; };
+  fg.addEventListener("pointerdown", (e) => { if (pagine.length < 2 || !e.isPrimary) return; x0 = e.clientX; y0 = e.clientY; dx = 0; t0 = performance.now(); va = scorso = false; });
+  fg.addEventListener("pointermove", (e) => {
+    if (x0 === null || !e.isPrimary) return; dx = e.clientX - x0;
+    if (!va) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - y0)) return; va = scorso = true; try { fg.setPointerCapture(e.pointerId); } catch {} }
+    const bordo = (dx > 0 && !ora) || (dx < 0 && ora === pagine.length - 1); metti(bordo ? dx / 4 : dx, false);
+  });
+  const fine = (e) => {
+    if (x0 === null) return; x0 = null; if (!va) return; setTimeout(() => (scorso = false), 300);
+    const verso = dx < 0 ? 1 : -1, nuova = ora + verso, ok = e.type === "pointerup" && nuova >= 0 && nuova < pagine.length && (Math.abs(dx) > 70 || Math.abs(dx) / (performance.now() - t0) > 0.45);
+    if (!ok) return metti(0, true);
+    metti(-verso * fg.clientWidth, true); q.style.opacity = 0;
+    setTimeout(async () => { ora = nuova; q.classList.remove("scorre"); await mostra(); metti(verso * 80, false); q.getBoundingClientRect(); metti(0, true); q.style.opacity = ""; }, 140);
+  };
+  fg.addEventListener("pointerup", fine); fg.addEventListener("pointercancel", fine);
 }
 /** Toglie una pagina, oppure tutte. Si può sempre annullare. */
 function togli(i) {
@@ -248,7 +268,8 @@ export async function avviaScanner(f) {
   $("#altri").onclick = () => altro(); $("#filtro").onclick = scegliFiltro;
   $("#indie").onclick = () => { const p = pagine[ora]; if (!p?.storia?.length) return; p.blob = p.storia.pop(); delete p.vista; bozza(); conta(); mostra(); nota("Annullato"); };
   $("#fila").onclick = (e) => { const b = e.target.closest("button"); if (b) { ora = +b.dataset.i; mostra(); } };
-  $("#quadro").onclick = () => { if (pagine[ora] && !pagine[ora].attesa) ui.vai("big"); };
+  sfoglia();
+  $("#quadro").onclick = () => { if (scorso) return; if (pagine[ora] && !pagine[ora].attesa) ui.vai("big"); };
   ui.entra.bor = apriBordi; ui.esce.bor = () => { foto?.close(); foto = null; }; legaBordi();
   legaExtra({ pagina: () => pagine[ora], pagine: () => pronte(), ora: () => ora, componi, cambia, salvaBozza: bozza, disegna, applica });
   $("#altra").onclick = () => { sost = null; vaiCam(); };

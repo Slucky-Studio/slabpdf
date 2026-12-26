@@ -2,9 +2,18 @@ export const $ = (s) => document.querySelector(s), $$ = (s) => [...document.quer
 export const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const u = (i) => `<svg><use href="#${i}"/></svg>`, ic = (c, i) => `<span class="ic ${c}">${u(i)}</span>`;
 export const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem("slab-" + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("slab-" + k, JSON.stringify(v)); } catch {} } };
-let tn;
-/** Messaggio breve. Con `annulla` mostra anche il pulsante per tornare indietro. */
-export const nota = (t, annulla) => { const n = $("#nota"); n.textContent = t; n.classList.toggle("con", !!annulla); if (annulla) { const b = document.createElement("button"); b.textContent = "Annulla"; b.onclick = () => { n.classList.remove("on", "con"); annulla(); }; n.append(b); } n.classList.add("on"); clearTimeout(tn); tn = setTimeout(() => n.classList.remove("on", "con"), annulla ? 7000 : 2600 + t.length * 25); };
+let tn, ta;
+/** Messaggio breve. Con `annulla` diventa una barra a parte, che né altri messaggi né un foglio aperto possono coprire o cancellare. */
+export const nota = (t, annulla) => {
+  if (annulla) return barraAnnulla(t, annulla);
+  const n = $("#nota"); n.textContent = t; n.classList.add("on"); clearTimeout(tn); tn = setTimeout(() => n.classList.remove("on"), 2600 + t.length * 25);
+};
+export const DURATA_ANNULLA = 10000;
+function barraAnnulla(t, annulla) {
+  const n = $("#annullo"), b = document.createElement("button"), s = document.createElement("span"), via = () => { clearTimeout(ta); n.classList.remove("on"); };
+  s.textContent = t; b.textContent = "Annulla"; b.onclick = () => { if (!n.classList.contains("on")) return; via(); annulla(); };
+  n.replaceChildren(s, b); $("#nota").classList.remove("on"); n.classList.add("on"); clearTimeout(ta); ta = setTimeout(via, DURATA_ANNULLA);
+}
 /** iOS a volte sposta tutta la pagina per la tastiera e la lascia spostata: la rimetto a posto e alzo i fogli sopra i tasti. */
 export function tieniFermo() {
   const vv = window.visualViewport, su = () => { if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) { window.scrollTo(0, 0); document.documentElement.scrollTop = document.body.scrollTop = 0; } $("#app").scrollTop = 0; $("#app").scrollLeft = 0; };
@@ -18,7 +27,7 @@ export const ui = { qui: "home", via: [], entra, esce,
   vai(id, torna) {
     const prima = ui.qui; if (!torna && id !== prima) ui.via.push(prima); if (SCHEDE.includes(id)) ui.via = []; ui.qui = id;
     $$(".s").forEach((s) => s.classList.toggle("on", s.id === id)); if (!torna) $("#" + id).scrollTop = 0;
-    const pieno = !SCHEDE.includes(id); $("#barra").hidden = $("#luce").hidden = pieno; if (!$("#nota").classList.contains("con")) $("#nota").classList.remove("on");
+    const pieno = !SCHEDE.includes(id); $("#barra").hidden = $("#luce").hidden = pieno; $("#nota").classList.remove("on");
     ui.indica?.(id);
     if (prima !== id) { esce[prima]?.(id); entra[id]?.(torna); }
   },

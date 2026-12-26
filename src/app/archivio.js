@@ -6,7 +6,11 @@ export async function apriArchivio() {
   r.onupgradeneeded = () => { for (const s of ["documenti", "file", "cartelle"]) r.result.createObjectStore(s, { keyPath: s === "file" ? undefined : s === "cartelle" ? "nome" : "id" }); r.result.createObjectStore("vari"); };
   db = await richiesta(r); db.onversionchange = () => db.close(); navigator.storage?.persist?.().catch(() => {});
 }
-function fai(negozi, modo, f) {
+// iOS a volte chiude il collegamento all'archivio mentre l'app è in secondo piano: si riapre e si riprova
+async function fai(negozi, modo, f) {
+  try { return await prova(negozi, modo, f); } catch (e) { if (!/InvalidState|Unknown|Connection/i.test(`${e?.name} ${e?.message}`)) throw e; await apriArchivio(); return prova(negozi, modo, f); }
+}
+function prova(negozi, modo, f) {
   return new Promise((ok, no) => { const t = db.transaction(negozi, modo); let r; t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error?.name === "QuotaExceededError" ? new Error("Spazio finito sul telefono") : t.error || new Error("Archivio non disponibile")); r = f(t); });
 }
 export const documenti = async () => (await fai(["documenti"], "readonly", (t) => t.objectStore("documenti").getAll())).sort((a, b) => b.data - a.data);

@@ -1,4 +1,4 @@
-import { $, $$, ui, u, ic, esc, mem, nota, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
+import { $, $$, ui, u, ic, esc, mem, nota, DURATA_ANNULLA, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
 import * as AR from "./archivio.js"; import { FILE } from "../lib/caratteri.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
 import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf, mostraTesto } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js"; import * as OCR from "./ocr.js"; import { collegaFirma, legaFirma } from "./firma-digitale.js"; import { legaConfronta } from "./confronta.js"; import { segna, collegaSegna, avviaSegna, riletto } from "./segna.js"; import { piatto } from "../lib/lettura.js";
 /* ---- documenti ---- */
@@ -142,11 +142,17 @@ async function eliminaDoc(d) {
   const c = nelFoglio();
   try { d.via = Date.now(); await AR.cambiaDoc(d); } catch (e) { delete d.via; return nota("Non eliminato: " + e.message); }
   A.docs.splice(A.docs.indexOf(d), 1); tolti.push(d); elenchi(); if (c !== null) apriCartella(c);
-  clearTimeout(dopo); dopo = setTimeout(() => cancellaTolti(tolti.splice(0)).catch(() => {}), 10000);
+  clearTimeout(dopo); dopo = setTimeout(() => cancellaTolti(tolti.splice(0)).catch(() => {}), DURATA_ANNULLA + 1000);
+  offriRitorno(c);
+}
+function offriRitorno(c) {
+  const d = tolti[tolti.length - 1];
   nota(tolti.length > 1 ? `${tolti.length} documenti eliminati` : `"${d.n.length > 24 ? d.n.slice(0, 23) + "…" : d.n}" eliminato`, async () => {
     clearTimeout(dopo);
-    for (const x of tolti.splice(0)) { delete x.via; await AR.cambiaDoc(x); A.docs.push(x); }
-    A.docs.sort((a, b) => b.data - a.data); elenchi(); OCR.controlla(); if (c !== null && nelFoglio() === c) apriCartella(c);
+    // prima tornano in elenco, poi si salva: il ritorno si vede subito
+    const l = tolti.splice(0); for (const x of l) { delete x.via; if (!A.docs.includes(x)) A.docs.push(x); }
+    A.docs.sort((a, b) => b.data - a.data); elenchi(); if (c !== null && nelFoglio() === c) apriCartella(c);
+    try { for (const x of l) await AR.cambiaDoc(x); OCR.controlla(); } catch (e) { nota("Ripristino non salvato: " + e.message); }
   });
 }
 const esiste = (n, tranne) => A.cart.some((c) => c.nome !== tranne && c.nome.toLowerCase() === n.toLowerCase());
@@ -208,7 +214,9 @@ ui.entra.ed = (t) => { if (t === 1 && doc) A.docs.includes(doc) ? mostraDoc() : 
 /* ---- avvio ---- */
 collega(A); collegaFirma(A); legaFirma(); legaConfronta(); collegaSegna(A); avviaSegna(); cat(""); disOtto();
 (async () => {
-  try { await AR.apriArchivio(); A.docs = await AR.documenti(); await cancellaTolti(A.docs.filter((d) => d.via)); A.docs = A.docs.filter((d) => !d.via); A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
+  try { await AR.apriArchivio(); A.docs = await AR.documenti(); const nascosti = A.docs.filter((d) => d.via), vecchi = nascosti.filter((d) => Date.now() - d.via > 60000); await cancellaTolti(vecchi); A.docs = A.docs.filter((d) => !d.via);
+    // eliminati da meno di un minuto (app chiusa o ricaricata subito): si possono ancora riprendere
+    tolti.push(...nascosti.filter((d) => !vecchi.includes(d))); if (tolti.length) { dopo = setTimeout(() => cancellaTolti(tolti.splice(0)).catch(() => {}), DURATA_ANNULLA + 1000); offriRitorno(null); } A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
     const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); const r = ritorno; ritorno = null; if (r) { ui.via = r.via; ui.qui = "tool"; ui.esce.rev(); ui.qui = "rev"; ui.vai("tool", 1); r.poi([...r.prima, d]); } else { ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); } nota("Salvato"); });
     if (n) apri("Scansione da finire", `<p class="nota2">${n === 1 ? "C'è 1 pagina" : `Ci sono ${n} pagine`} non ancora salvate.</p><button class="pieno grande" id="rp">Continua</button><button class="lastra grande" id="rn" style="margin-top:12px">Elimina</button>`, () => { $("#rn").onclick = () => { chiudi(); F.scarta(); }; $("#rp").onclick = () => { chiudi(); F.riprendi(); }; });
   } catch (e) { elenchi(); apri("Archivio non disponibile", `<p class="nota2">I documenti non si possono salvare: ${esc(e.message)}. Chiudi e riapri l'app.</p>`); }

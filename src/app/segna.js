@@ -201,10 +201,13 @@ function crescere() {
 }
 function inquadra(k) {
   const s = E.s, B = $("#sbanco"), c = $("#scarta"), [x0, y0, x1, y1] = s.b[s.pag]; if (!B.clientHeight) return;
-  s.z = Math.max(E.prima.z, Math.min(3, 19 / (E.st.corpo * k))); const W = c.offsetWidth * s.z, H = c.offsetHeight * s.z, l = (B.clientWidth - W) / 2, a = (c.offsetTop - B.offsetTop || (B.clientHeight - c.offsetHeight) / 2) + (c.offsetHeight - H) / 2;
+  // l'ingrandimento si decide una volta sola: cambiando grandezza del testo la pagina non deve muoversi avanti e indietro
+  E.z ??= Math.max(E.prima.z, Math.min(3, 19 / (E.st.corpo * k)));
+  s.z = E.z; const W = c.offsetWidth * s.z, H = c.offsetHeight * s.z, l = (B.clientWidth - W) / 2, a = (c.offsetTop - B.offsetTop || (B.clientHeight - c.offsetHeight) / 2) + (c.offsetHeight - H) / 2;
   const sx = (E.sx - x0) * k * s.z, w = E.w * k * s.z, su = (E.y - y0) * k * s.z, h = E.m.h * k * s.z;
-  s.tx = W <= B.clientWidth ? 0 : Math.max(B.clientWidth - W - l - 14, Math.min(14 - l, (w < B.clientWidth - 40 ? (B.clientWidth - w) / 2 : 20) - sx - l));
-  s.ty = Math.min(B.clientHeight * 0.3, B.clientHeight - h - 20) - su - a;
+  // anche la posizione si decide all'inizio; poi la pagina si alza soltanto se il testo finirebbe sotto la tastiera
+  E.posto ??= { tx: W <= B.clientWidth ? 0 : Math.max(B.clientWidth - W - l - 14, Math.min(14 - l, (w < B.clientWidth - 40 ? (B.clientWidth - w) / 2 : 20) - sx - l)), ty: Math.min(B.clientHeight * 0.3, B.clientHeight - h - 20) - su - a };
+  s.tx = E.posto.tx; s.ty = Math.min(E.posto.ty, B.clientHeight - h - 20 - su - a);
   c.style.transform = `translate(${s.tx}px,${s.ty}px) scale(${s.z})`; clearTimeout(E.nitida); E.nitida = setTimeout(() => S === s && dipingi(), 250);
 }
 /** Barra del formato, sopra la tastiera: i tocchi non tolgono il cursore dal testo. */
@@ -215,14 +218,23 @@ function formato() {
   if (E.riga === "font") for (const n of Object.keys(FONT)) carica({ f: n });
   o.querySelector(".fo2 [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   const cambiato = () => { mem.set("stile", E.st); formato(); crescere(); };
+  const soloNumero = () => { mem.set("stile", st); o.querySelector('[data-fo="corpi"]').textContent = st.corpo; o.querySelectorAll("[data-corpo]").forEach((x) => x.setAttribute("aria-pressed", +x.dataset.corpo === st.corpo)); crescere(); };
   o.querySelectorAll("button").forEach((x) => (x.onpointerdown = (e) => e.preventDefault()));
   o.querySelectorAll("[data-fo]").forEach((x) => (x.onclick = () => {
     const k = x.dataset.fo; if (k === "font" || k === "corpi") { E.riga = E.riga === k ? "colori" : k; return formato(); }
-    if (k === "meno") st.corpo = Math.max(4, st.corpo - 1); else if (k === "piu") st.corpo = Math.min(200, st.corpo + 1); else if (k === "a") st.a = { s: "c", c: "d", d: "s" }[st.a]; else st[k] = !st[k]; cambiato();
+    if (k === "meno" || k === "piu") { st.corpo = Math.max(4, Math.min(200, st.corpo + (k === "piu" ? 1 : -1))); return soloNumero(); } if (k === "a") st.a = { s: "c", c: "d", d: "s" }[st.a]; else st[k] = !st[k]; cambiato();
   }));
   o.querySelectorAll("[data-font]").forEach((x) => (x.onclick = () => { st.f = x.dataset.font; if (FONT[st.f].dritto) st.i = false; cambiato(); }));
   o.querySelectorAll("[data-corpo]").forEach((x) => (x.onclick = () => { st.corpo = +x.dataset.corpo; cambiato(); }));
   legaTinte(o, VIVI, (c, vivo) => { st.c = c; if (vivo) { mem.set("stile", st); crescere(); } else cambiato(); });
+}
+/** Mentre si scrive, i tocchi sulla barra non devono togliere la tastiera né far ingrandire lo schermo (doppio tocco di iOS). */
+function tieniTastiera(o) {
+  let x, y, mosso;
+  o.addEventListener("touchstart", (e) => { x = e.touches[0].clientX; y = e.touches[0].clientY; mosso = false; }, { passive: true });
+  o.addEventListener("touchmove", (e) => { if (Math.hypot(e.touches[0].clientX - x, e.touches[0].clientY - y) > 10) mosso = true; }, { passive: true });
+  o.addEventListener("touchend", (e) => { if (!E || mosso || e.target.closest("input,label")) return; e.preventDefault(); e.target.closest("button")?.click(); }, { passive: false });
+  o.addEventListener("mousedown", (e) => { if (E && !e.target.closest("input,label")) e.preventDefault(); });
 }
 /** Finito di scrivere: il testo entra nella pagina. Vuoto = niente, o eliminato se c'era. */
 function chiudiTesto(elimina) {
@@ -362,6 +374,7 @@ export function avviaSegna() {
   const b = $("#sbanco"); b.addEventListener("pointerdown", giu); b.addEventListener("pointermove", intanto); b.addEventListener("pointerup", su); b.addEventListener("pointercancel", su);
   $("#sprima").onclick = () => S && S.pag > 0 && pagina(S.pag - 1); $("#sdopo").onclick = () => S && S.pag < S.b.length - 1 && pagina(S.pag + 1);
   $("#sindietro").onclick = torna("prima", "dopo"); $("#savanti").onclick = torna("dopo", "prima");
+  tieniTastiera($("#sopz"));
   $("#stok").onclick = () => chiudiTesto(); $("#stvia").onclick = () => chiudiTesto(true); for (const q of ["#stok", "#stvia"]) $(q).onpointerdown = (e) => e.preventDefault();
   new ResizeObserver(() => { if (!S || !S.b) return; E ? crescere() : S.z === 1 && adatta(); }).observe(b); b.addEventListener("scroll", () => (b.scrollTop = b.scrollLeft = 0));
   $("#sfatto").onclick = () => S && (S.modo === "annota" ? ui.indietro() : crea());

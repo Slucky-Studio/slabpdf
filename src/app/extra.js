@@ -25,23 +25,37 @@ function stendi(banco, carta, w, h) { const k = Math.min((banco.clientWidth - 8)
 let giroB = 0, indirizzi = [], zoom = 1;
 const libera = () => { indirizzi.forEach((z) => URL.revokeObjectURL(z)); indirizzi = []; };
 async function grande() {
-  const io = ++giroB, l = S.pagine(), qui = S.pagina(); libera(); zoom = 1; $("#big").classList.remove("zoomato"); $("#titbig").textContent = l.length === 1 ? "Anteprima" : `${l.length} pagine`;
+  const io = ++giroB, l = S.pagine(), qui = S.pagina(); libera(); zoom = 1; $("#big").classList.remove("zoomato"); $("#big").scrollLeft = 0; $("#titbig").textContent = l.length === 1 ? "Anteprima" : `${l.length} pagine`;
   $("#grandi").innerHTML = l.map(() => `<img alt="" style="aspect-ratio:.707">`).join(""); const img = $$("#grandi img"), primo = Math.max(0, l.indexOf(qui));
   // prima la pagina toccata, poi le altre
   for (const i of [primo, ...l.keys()].filter((v, k, a) => a.indexOf(v) === k)) {
     try { const c = await S.componi(l[i], 1800); if (io !== giroB) return; const b = await inBlob(c, "image/jpeg", 0.85); img[i].style.aspectRatio = `${c.width}/${c.height}`; c.width = c.height = 0; const z = URL.createObjectURL(b); indirizzi.push(z); img[i].src = z; if (i === primo && i) { await img[i].decode().catch(() => {}); $("#big").scrollTop = img[i].offsetTop - 70; } } catch (e) { nota("Non riesco a mostrare una pagina: " + e.message); }
   }
 }
+/** Ingrandisce tenendo fermo sotto le dita il punto `a` (immagine e frazione), ora al centro `x`,`y` dello schermo. */
+function ingrandisci(z, a, x, y) {
+  zoom = Math.max(1, Math.min(4, z)); const big = $("#big"); big.classList.toggle("zoomato", zoom > 1.01); $$("#grandi img").forEach((i) => (i.style.width = zoom * 100 + "%"));
+  if (!a) return; const q = a.p.getBoundingClientRect(); big.scrollTop += q.top + a.fy * q.height - y; big.scrollLeft += q.left + a.fx * q.width - x;
+}
+function ancora(x, y) {
+  const l = $$("#grandi img"), p = l.find((i) => { const r = i.getBoundingClientRect(); return y <= r.bottom + 16; }) || l[l.length - 1]; if (!p) return null;
+  const r = p.getBoundingClientRect(); return { p, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height };
+}
 function legaGrande() {
-  let t0 = 0, x0, y0;
+  const big = $("#big"); let t0 = 0, x0, y0, due = null, dita = false;
+  const misura = (t) => ({ d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+  big.addEventListener("touchstart", (e) => { if (e.touches.length !== 2) return; const m = misura(e.touches); due = { d: m.d, z: zoom, a: ancora(m.x, m.y) }; dita = true; t0 = 0; }, { passive: true });
+  big.addEventListener("touchmove", (e) => { if (!due || e.touches.length !== 2) return; e.preventDefault(); const m = misura(e.touches); ingrandisci((due.z * m.d) / due.d, due.a, m.x, m.y); }, { passive: false });
+  const molla = (e) => { if (e.touches.length < 2) due = null; if (!e.touches.length) setTimeout(() => (dita = false), 50); };
+  big.addEventListener("touchend", molla); big.addEventListener("touchcancel", molla);
+  big.addEventListener("gesturestart", (e) => e.preventDefault()); // l'ingrandimento è il nostro, non quello di Safari
+  // doppio tocco: avanti e indietro
   $("#grandi").addEventListener("pointerup", (e) => {
-    const p = e.target.closest("img"); if (!p) return; const t = performance.now();
-    if (t - t0 < 320 && Math.hypot(e.clientX - x0, e.clientY - y0) < 30) {
-      t0 = 0; const r = p.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height; zoom = zoom === 1 ? 2.4 : 1; $("#big").classList.toggle("zoomato", zoom > 1); $$("#grandi img").forEach((z) => (z.style.width = zoom * 100 + "%"));
-      const q = p.getBoundingClientRect(); $("#big").scrollTop += q.top + fy * q.height - e.clientY; $("#grandi").scrollLeft = zoom > 1 ? fx * q.width - $("#grandi").clientWidth / 2 : 0;
-    } else { t0 = t; x0 = e.clientX; y0 = e.clientY; }
+    if (!e.target.closest("img") || dita) return; const t = performance.now();
+    if (t - t0 < 320 && Math.hypot(e.clientX - x0, e.clientY - y0) < 30) { t0 = 0; ingrandisci(zoom > 1.01 ? 1 : 2.4, ancora(e.clientX, e.clientY), e.clientX, e.clientY); if (zoom === 1) big.scrollLeft = 0; }
+    else { t0 = t; x0 = e.clientX; y0 = e.clientY; }
   });
-  ui.entra.big = grande; ui.esce.big = () => { giroB++; libera(); $("#grandi").innerHTML = ""; };
+  ui.entra.big = grande; ui.esce.big = () => { giroB++; libera(); $("#grandi").innerHTML = ""; big.scrollLeft = 0; };
 }
 /* ---- gomma magica ---- */
 let G = null; // { p, blob, passi, tratto, r, occupata }
