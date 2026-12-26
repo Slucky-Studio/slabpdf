@@ -1,4 +1,4 @@
-import { $, $$, ui, u, ic, esc, mem, nota, DURATA_ANNULLA, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
+import { $, $$, ui, u, ic, esc, mem, nota, apri, chiudi, voce, chiedi1, condividi, tieniFermo, pag, peso, nomeFile } from "./ui.js";
 import * as AR from "./archivio.js"; import { FILE } from "../lib/caratteri.js"; import { chiedi } from "./motori.js"; import { sposta, scorri, tiraGiu, righe } from "./gesti.js";
 import { CAT, T, PREDEFINITI, strumento, collega, conPw, sett, firmaPdf, mostraTesto } from "./strumenti.js"; import { avviaScanner, importaFoto, azioniScanner } from "./scanner.js"; import * as OCR from "./ocr.js"; import { collegaFirma, legaFirma } from "./firma-digitale.js"; import { legaConfronta } from "./confronta.js"; import { segna, collegaSegna, avviaSegna, riletto } from "./segna.js"; import { piatto } from "../lib/lettura.js";
 /* ---- documenti ---- */
@@ -11,6 +11,7 @@ const vuoto = '<p class="vuoto">Nessun documento. Tocca Scansiona o Importa per 
 function elenchi() {
   $("#docs").innerHTML = A.docs.slice(0, 5).map(rigaMobile).join("") || vuoto; $("#tutti2").innerHTML = A.docs.map(rigaMobile).join("") || vuoto;
   $("#cartelle").innerHTML = A.cart.map(({ nome, c }) => { const k = A.docs.filter((d) => d.c === nome).length; return mobile("c:" + esc(nome), `<button class="voce" data-qui="${esc(nome)}" data-cart="${esc(nome)}">${ic(c, "cart")}<div><b>${esc(nome)}</b><small>${k === 1 ? "1 documento" : k + " documenti"}</small></div>${u("va").replace("<svg", '<svg style="width:18px;color:var(--faint)"')}</button>`); }).join("") || '<p class="vuoto">Nessuna cartella. Tocca + per crearne una.</p>';
+  $("#ncest").textContent = cestino.length || "";
 }
 const libero = (n) => { let x = n, i = 2; while (A.docs.some((d) => d.n.toLowerCase() === x.toLowerCase())) x = `${n} ${i++}`; return x; };
 A.aggiungiPdf = async (n, blob, { pw, c = "", fonti } = {}) => {
@@ -108,6 +109,7 @@ const F = {
     };
     f(); let at; $("#cq").oninput = () => { clearTimeout(at); at = setTimeout(f, 120); }; $("#cq").focus(); }); },
   cartella: () => nuovaCartella(),
+  cestino: () => apriCestino(),
   usa: () => apri("Strumenti", CAT.map(([n, , v]) => { const l = v.map((x) => x[0]).filter((x) => T[x].o.includes("doc") || T[x].o.includes("due")); return `<div class="gruppo">${n}</div><div class="lastra otto">${griglia(l).replace(/data-t=/g, "data-td=")}</div>`; }).join("")),
   azioni: () => apri("Documento", `<div class="lastra lista voci">${voce("b", "cerca", "Cerca nel documento", "", 'id="z4"')}${voce("a", "leggi", "Testo", "Copia, esporta o rileggi", 'id="z5"')}${voce("i", "evid", "Annota", "Evidenzia, disegna, scrivi", 'id="z6"')}${voce("r", "oscura", "Oscura", "Cancella davvero i dati riservati", 'id="z7"')}${voce("i", "matita", "Rinomina", "", 'id="z1"')}${voce("a", "cart", "Sposta in una cartella", doc.c ? "Ora in " + esc(doc.c) : "", 'id="z2"')}${voce("r", "cestino", "Elimina", "", 'id="z3"')}</div>`, () => {
     $("#z4").onclick = () => chiedi1("Cerca nel documento", cerco?.q || "", "Cerca", (q) => { cerco = { q, da: 0, l: [], k: 0 }; $$("#fogli .tro").forEach((x) => x.remove()); if (pagine) trovaNelDoc(giroL); });
@@ -134,25 +136,40 @@ let cartAperta = ""; // cartella aperta nel foglio in basso, per tornarci dopo u
 const nelFoglio = () => ($("#fb").classList.contains("on") && $("#fb [data-cartella]") ? cartAperta : null);
 function rinominaDoc(d) { const c = nelFoglio(); chiedi1("Rinomina", d.n, "Rinomina", async (n) => { d.n = n; await AR.cambiaDoc(d); elenchi(); if (d === doc) { titolo(); if (file) file = new File([file], nomeFile(n) + ".pdf", { type: file.type }); } if (c !== null) apriCartella(c); }); $("#nm").select(); }
 async function mettiIn(d, c) { const prima = d.c; d.c = c; await AR.cambiaDoc(d); elenchi(); nota(c ? "Spostato in " + c : "Tolto dalla cartella", async () => { d.c = prima; await AR.cambiaDoc(d); elenchi(); }); }
-// Eliminare nasconde soltanto: file, testo e annotazioni restano dove sono finché c'è «Annulla».
-// (Su iPhone un file riletto dall'archivio non è più leggibile dopo averlo cancellato: non si può rimettere.)
-const tolti = []; let dopo;
-async function cancellaTolti(l) { for (const d of l) { OCR.dimentica(d.id); await AR.eliminaDoc(d.id); } }
-async function eliminaDoc(d) {
-  const c = nelFoglio();
-  try { d.via = Date.now(); await AR.cambiaDoc(d); } catch (e) { delete d.via; return nota("Non eliminato: " + e.message); }
-  A.docs.splice(A.docs.indexOf(d), 1); tolti.push(d); elenchi(); if (c !== null) apriCartella(c);
-  clearTimeout(dopo); dopo = setTimeout(() => cancellaTolti(tolti.splice(0)).catch(() => {}), DURATA_ANNULLA + 1000);
-  offriRitorno(c);
+// Eliminare sposta in «Eliminati di recente» per 7 giorni: file, testo e annotazioni restano dove sono.
+const GIORNI = 7, DURATA = GIORNI * 864e5;
+let cestino = [];
+async function cancellaPerSempre(l) { for (const d of l) { await AR.eliminaDoc(d.id); OCR.dimentica(d.id); cestino = cestino.filter((x) => x !== d); A.docs = A.docs.filter((x) => x !== d); } }
+const scaduti = () => cancellaPerSempre(cestino.filter((d) => Date.now() - d.via > DURATA)).catch(() => {});
+async function ripristinaDoc(l) {
+  for (const d of l) {
+    await AR.butta(d.id); delete d.via; cestino = cestino.filter((x) => x !== d);
+    const nome = libero(d.n), c = A.cart.some((x) => x.nome === d.c) ? d.c : "", cambiato = nome !== d.n || c !== (d.c || ""); d.n = nome; d.c = c;
+    A.docs.push(d); if (cambiato) await AR.cambiaDoc(d).catch(() => {});
+  }
+  A.docs.sort((a, b) => b.data - a.data); elenchi(); OCR.controlla();
 }
-function offriRitorno(c) {
-  const d = tolti[tolti.length - 1];
-  nota(tolti.length > 1 ? `${tolti.length} documenti eliminati` : `"${d.n.length > 24 ? d.n.slice(0, 23) + "…" : d.n}" eliminato`, async () => {
-    clearTimeout(dopo);
-    // prima tornano in elenco, poi si salva: il ritorno si vede subito
-    const l = tolti.splice(0); for (const x of l) { delete x.via; if (!A.docs.includes(x)) A.docs.push(x); }
-    A.docs.sort((a, b) => b.data - a.data); elenchi(); if (c !== null && nelFoglio() === c) apriCartella(c);
-    try { for (const x of l) await AR.cambiaDoc(x); OCR.controlla(); } catch (e) { nota("Ripristino non salvato: " + e.message); }
+async function eliminaDoc(d) {
+  const c = nelFoglio(), ora_ = Date.now();
+  try { await AR.butta(d.id, ora_); } catch (e) { return nota("Non eliminato: " + e.message); }
+  d.via = ora_; cestino.push(d); A.docs.splice(A.docs.indexOf(d), 1); elenchi(); if (c !== null) apriCartella(c);
+  nota(`"${d.n.length > 24 ? d.n.slice(0, 23) + "…" : d.n}" eliminato`, async () => {
+    if (!cestino.includes(d)) return;
+    try { await ripristinaDoc([d]); } catch (e) { return nota("Non ripristinato: " + e.message); }
+    if (c !== null && nelFoglio() === c) apriCartella(c);
+  });
+}
+const restano = (d) => { const g = Math.max(1, Math.ceil((d.via + DURATA - Date.now()) / 864e5)); return g === 1 ? "Sparisce entro un giorno" : `Sparisce tra ${g} giorni`; };
+function conferma(titolo_, testo, si, fai) {
+  apri(titolo_, `<p class="nota2">${testo}</p><button class="pieno grande rosso" id="csi">${si}</button><button class="lastra grande" id="cno" style="margin-top:12px">Annulla</button>`, () => { $("#cno").onclick = apriCestino; $("#csi").onclick = async () => { try { await fai(); } catch (e) { nota("Non riuscito: " + e.message); } elenchi(); apriCestino(); }; });
+}
+async function apriCestino() {
+  await scaduti(); const l = [...cestino].sort((a, b) => b.via - a.via);
+  apri("Eliminati di recente", l.length ? `<p class="nota2">Restano qui ${GIORNI} giorni, poi vengono cancellati per sempre.</p><div class="lastra el">${l.map((d) => `<div class="cest"><div><b>${esc(d.n)}</b><small>${restano(d)}</small></div><button class="lastra" data-rip="${d.id}">Ripristina</button><button class="lastra rossa" data-canc="${d.id}" aria-label="Elimina per sempre ${esc(d.n)}">${u("cestino")}</button></div>`).join("")}</div><button class="pieno grande rosso" id="svuota">Svuota tutto</button>` : '<p class="vuoto">Non c\'è niente.</p>', (f) => {
+    const trova = (id) => cestino.find((d) => d.id === id);
+    f.querySelectorAll("[data-rip]").forEach((b) => (b.onclick = async () => { const d = trova(b.dataset.rip); if (!d) return; try { await ripristinaDoc([d]); nota("Ripristinato"); } catch (e) { return nota("Non ripristinato: " + e.message); } apriCestino(); }));
+    f.querySelectorAll("[data-canc]").forEach((b) => (b.onclick = () => { const d = trova(b.dataset.canc); if (d) conferma("Eliminare per sempre?", `${esc(d.n)} non si potrà più recuperare.`, "Elimina per sempre", () => cancellaPerSempre([d])); }));
+    const s = $("#svuota"); if (s) s.onclick = () => conferma("Svuotare tutto?", l.length === 1 ? "Il documento non si potrà più recuperare." : `I ${l.length} documenti non si potranno più recuperare.`, "Svuota tutto", () => cancellaPerSempre(l));
   });
 }
 const esiste = (n, tranne) => A.cart.some((c) => c.nome !== tranne && c.nome.toLowerCase() === n.toLowerCase());
@@ -193,7 +210,7 @@ $("#copia").onclick = async (e) => { const b = e.currentTarget, em = b.querySele
     const f = new File(parti, `OmniPDF copia ${new Date().toISOString().slice(0, 10)}.zip`, { type: "application/zip" }); apri("Copia pronta", `<p class="nota2">${A.docs.length} documenti, ${peso(f.size)}. Salvala nell'app File o su un altro dispositivo.</p><button class="pieno grande" id="sc">Salva la copia</button>`, () => ($("#sc").onclick = async () => { if (await condividi([f])) { mem.set("copia", Date.now()); $("#copias").textContent = "Ultima: " + quando(Date.now()); chiudi(); } })); } catch (x) { nota("Copia non riuscita: " + x.message); } finally { b.disabled = false; em.textContent = "Prepara"; } };
 $("#ripr").onclick = () => $("#fzip").click();
 async function ripristina([f]) { nota("Leggo la copia"); try { const { unzipSync, strFromU8 } = await import("fflate"), z = unzipSync(new Uint8Array(await f.arrayBuffer())); if (!z["slabpdf.json"]) throw new Error("non è una copia di OmniPDF"); const j = JSON.parse(strFromU8(z["slabpdf.json"])); let n = 0, no = 0; const cj = j.certificato, p12 = z["certificato.p12"]; if (cj && p12 && !(await AR.leggiVario("cert").catch(() => 0))) await AR.salvaVario("cert", { p12, der: new Uint8Array(cj.der), nome: String(cj.nome), emittente: String(cj.emittente), autofirmato: !!cj.autofirmato, scade: +cj.scade }); for (const c of j.cartelle) if (!A.cart.some((x) => x.nome === c.nome)) { const k = { nome: String(c.nome), c: "abvitr".includes(c.c) ? c.c : "a", quando: +c.quando || Date.now() }; await AR.salvaCartella(k); A.cart.push(k); }
-    for (const d of j.documenti) { const by = z[`documenti/${d.id}.pdf`]; if (!/^[\w-]+$/.test(d.id) || A.docs.some((x) => x.id === d.id)) continue; if (!by) { no++; continue; } const blob = new Blob([by], { type: "application/pdf" }); let r = {}; try { r = await chiedi("pdf", "info", [blob]); } catch (e) { if (!/^PASSWORD/.test(e.message)) { no++; continue; } } const k = { id: d.id, n: String(d.n), p: r.pagine || 0, data: +d.data || Date.now(), c: String(d.c || ""), size: blob.size, copertina: r.copertina || null }; await AR.salvaDoc(k, blob); A.docs.push(k); n++; }
+    for (const d of j.documenti) { const by = z[`documenti/${d.id}.pdf`]; if (!/^[\w-]+$/.test(d.id) || A.docs.some((x) => x.id === d.id)) continue; const nel = cestino.find((x) => x.id === d.id); if (nel) { await ripristinaDoc([nel]); n++; continue; } if (!by) { no++; continue; } const blob = new Blob([by], { type: "application/pdf" }); let r = {}; try { r = await chiedi("pdf", "info", [blob]); } catch (e) { if (!/^PASSWORD/.test(e.message)) { no++; continue; } } const k = { id: d.id, n: String(d.n), p: r.pagine || 0, data: +d.data || Date.now(), c: String(d.c || ""), size: blob.size, copertina: r.copertina || null }; await AR.salvaDoc(k, blob); A.docs.push(k); n++; }
     A.docs.sort((a, b) => b.data - a.data); elenchi(); OCR.controlla(); ui.entra.imp(); nota(`${n} documenti ripristinati${no ? `, ${no} non leggibili` : ""}`); } catch (e) { nota("Ripristino non riuscito: " + e.message); } }
 /* ---- aggiornamenti ---- */
 let nuovo; const pronta = (r) => { nuovo = r.waiting; if (nuovo && navigator.serviceWorker.controller) { $("#agg em").textContent = "Aggiorna ora"; nota("Nuova versione pronta: la installi da Impostazioni"); } };
@@ -214,9 +231,9 @@ ui.entra.ed = (t) => { if (t === 1 && doc) A.docs.includes(doc) ? mostraDoc() : 
 /* ---- avvio ---- */
 collega(A); collegaFirma(A); legaFirma(); legaConfronta(); collegaSegna(A); avviaSegna(); cat(""); disOtto();
 (async () => {
-  try { await AR.apriArchivio(); A.docs = await AR.documenti(); const nascosti = A.docs.filter((d) => d.via), vecchi = nascosti.filter((d) => Date.now() - d.via > 60000); await cancellaTolti(vecchi); A.docs = A.docs.filter((d) => !d.via);
-    // eliminati da meno di un minuto (app chiusa o ricaricata subito): si possono ancora riprendere
-    tolti.push(...nascosti.filter((d) => !vecchi.includes(d))); if (tolti.length) { dopo = setTimeout(() => cancellaTolti(tolti.splice(0)).catch(() => {}), DURATA_ANNULLA + 1000); offriRitorno(null); } A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
+  try { await AR.apriArchivio(); A.docs = await AR.documenti(); const via = await AR.buttati();
+    for (const d of A.docs) { const q = via.get(d.id) || d.via; if (q) d.via = q; if (d.via && !via.has(d.id)) await AR.butta(d.id, d.via).catch(() => {}); }
+    cestino = A.docs.filter((d) => d.via); A.docs = A.docs.filter((d) => !d.via); await scaduti(); A.cart = await AR.cartelle(); if (!A.cart.length && !mem.get("nate")) { for (const [i, n] of ["Bollette", "Contratti", "Garanzie", "Manuali"].entries()) { const c = { nome: n, c: "abvi"[i], quando: i + 1 }; await AR.salvaCartella(c); A.cart.push(c); } mem.set("nate", 1); } elenchi();
     const n = await avviaScanner(async (nome, blob, fonti) => { const d = await A.aggiungiPdf(nome, blob, { fonti }); const r = ritorno; ritorno = null; if (r) { ui.via = r.via; ui.qui = "tool"; ui.esce.rev(); ui.qui = "rev"; ui.vai("tool", 1); r.poi([...r.prima, d]); } else { ui.via = []; ui.qui = "home"; ui.esce.rev(); apriDoc(d); } nota("Salvato"); });
     if (n) apri("Scansione da finire", `<p class="nota2">${n === 1 ? "C'è 1 pagina" : `Ci sono ${n} pagine`} non ancora salvate.</p><button class="pieno grande" id="rp">Continua</button><button class="lastra grande" id="rn" style="margin-top:12px">Elimina</button>`, () => { $("#rn").onclick = () => { chiudi(); F.scarta(); }; $("#rp").onclick = () => { chiudi(); F.riprendi(); }; });
   } catch (e) { elenchi(); apri("Archivio non disponibile", `<p class="nota2">I documenti non si possono salvare: ${esc(e.message)}. Chiudi e riapri l'app.</p>`); }

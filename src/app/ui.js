@@ -2,6 +2,8 @@ export const $ = (s) => document.querySelector(s), $$ = (s) => [...document.quer
 export const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const u = (i) => `<svg><use href="#${i}"/></svg>`, ic = (c, i) => `<span class="ic ${c}">${u(i)}</span>`;
 export const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem("slab-" + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("slab-" + k, JSON.stringify(v)); } catch {} } };
+/** Porta al centro di una fila che scorre, muovendo solo la fila (scrollIntoView sposterebbe anche la pagina intera). */
+export const centraIn = (fila, x) => { if (!x) return; const a = fila.getBoundingClientRect(), b = x.getBoundingClientRect(); fila.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2; };
 let tn, ta;
 /** Messaggio breve. Con `annulla` diventa una barra a parte, che né altri messaggi né un foglio aperto possono coprire o cancellare. */
 export const nota = (t, annulla) => {

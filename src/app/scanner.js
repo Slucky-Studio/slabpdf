@@ -1,5 +1,5 @@
 // Fotocamera e revisione. Le pagine non salvate restano in una bozza: se iOS chiude l'app non si perdono.
-import { $, $$, ui, apri, chiudi, nota, chiedi1, u, mem } from "./ui.js";
+import { $, $$, ui, apri, chiudi, nota, chiedi1, u, mem, centraIn } from "./ui.js";
 import { sposta } from "./gesti.js";
 import { legaExtra, disegnaFirme } from "./extra.js";
 import { chiedi, spegni } from "./motori.js";
@@ -126,20 +126,39 @@ async function componi(p, lato, senzaFirme) {
   const b = await applica(p, lato), c = document.createElement("canvas"); disegna(c, b, p.giro); b.close();
   if (!senzaFirme) await disegnaFirme(c, p); return c;
 }
-async function mostra() {
+// Le pagine vicine a quella mostrata si preparano prima: sfogliando compaiono subito.
+const preparate = new Map(), nBlob = new WeakMap(); let serieB = 0;
+const chiaveDi = (p) => { if (!nBlob.has(p.blob)) nBlob.set(p.blob, ++serieB); return `${nBlob.get(p.blob)}|${p.filtro}|${p.forza}|${p.giro}|${JSON.stringify(p.firme || 0)}`; };
+function prepara(p) {
+  const k = chiaveDi(p); let v = preparate.get(p); if (v?.k === k) return v.fatta;
+  v = { k, c: null }; preparate.set(p, v); v.fatta = componi(p, 1800).then((c) => (v.c = c), (e) => { if (preparate.get(p) === v) preparate.delete(p); throw e; }); return v.fatta;
+}
+const subito = (p) => (p.blob && preparate.get(p)?.k === chiaveDi(p) ? preparate.get(p).c : null);
+const scorda = (tieni = []) => { for (const p of preparate.keys()) if (!tieni.includes(p)) preparate.delete(p); };
+async function vicine(io) {
+  const tre = [pagine[ora], pagine[ora + 1], pagine[ora - 1]]; scorda(tre);
+  for (const p of tre.slice(1)) { if (io !== giroN) return; if (p && !p.attesa) await prepara(p).catch(() => {}); }
+}
+async function mostra(vista_) {
   if (!pagine.length) return ui.indietro(); ora = Math.max(0, Math.min(ora, pagine.length - 1)); const p = pagine[ora], io = ++giroN;
   $("#titrev").textContent = `Pagina ${ora + 1} di ${pagine.length}`; $("#fila").hidden = pagine.length < 2; $("#fila").innerHTML = pagine.map((_, i) => `<button data-i="${i}" aria-pressed="${i === ora}" aria-label="Pagina ${i + 1}">${i + 1}</button>`).join("");
-  $("#fg").classList.toggle("sfoglia", pagine.length > 1); $("#fila [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  $("#fg").classList.toggle("sfoglia", pagine.length > 1); centraIn($("#fila"), $("#fila [aria-pressed=true]"));
   const alta = !p.attesa && !!p.lunga; $("#formato").hidden = !alta; $("#rev").classList.toggle("lunga", alta); $("#nomeformato").textContent = p.a4 ? "Divisa in fogli A4" : "Una pagina lunga";
   $("#nomefiltro").textContent = FI.find((f) => f[1] === p.filtro)?.[0] || ""; $("#indie").style.visibility = p.storia?.length ? "" : "hidden"; $("#rev").classList.toggle("attende", !!p.attesa);
+  $("#rev").scrollLeft = 0;
   try {
-    let c;
-    const d = $("#dopo"), metti = (c) => { d.width = c.width; d.height = c.height; d.getContext("2d").drawImage(c, 0, 0); const R = $("#fg").getBoundingClientRect(), k = Math.min(($("#rev").clientWidth - 40) / d.width, R.height / d.height); $("#quadro").style.width = d.width * k + "px"; $("#quadro").style.height = d.height * k + "px"; };
-    // prima la miniatura già pronta, poi la pagina nitida
-    const pronta = p.attesa || d.dataset.pagina !== String(ora) ? vista(p) : null; if (pronta) { const m = await createImageBitmap(pronta); if (io !== giroN) return m.close(); metti(m); m.close(); if (p.attesa) d.dataset.pagina = ""; }
-    if (p.attesa) return; c = await componi(p, 1800);
-    if (io !== giroN) return; metti(c); c.width = c.height = 0; d.dataset.pagina = ora;
-  } catch (e) { nota("Non riesco a mostrare la pagina: " + e.message); }
+    const d = $("#dopo"), metti = (c) => { d.width = c.width; d.height = c.height; d.getContext("2d").drawImage(c, 0, 0); const R = $("#fg").getBoundingClientRect(), k = Math.min(($("#rev").clientWidth - 40) / d.width, R.height / d.height); $("#quadro").style.width = d.width * k + "px"; $("#quadro").style.height = d.height * k + "px"; vista_?.(); };
+    const gia = p.attesa ? null : subito(p);
+    if (gia) metti(gia);
+    else {
+      // intanto la miniatura, o la foto così com'è: mai un riquadro vuoto o la pagina di prima
+      const cambiata = d.dataset.pagina !== String(ora), provvisoria = p.attesa ? vista(p) : cambiata ? vista(p) || p.blob : null;
+      if (provvisoria) { const intera = await createImageBitmap(provvisoria), k = Math.min(1, 900 / Math.max(intera.width, intera.height)), t = document.createElement("canvas"), q = p.giro % 180; t.width = intera.width * k; t.height = intera.height * k; t.getContext("2d").drawImage(intera, 0, 0, t.width, t.height); intera.close(); if (io !== giroN) return; if (p.giro) { const r = document.createElement("canvas"); disegna(r, t, p.giro); metti(r); } else metti(t); if (p.attesa) d.dataset.pagina = ""; }
+      else vista_?.();
+      if (p.attesa) return; const c = await prepara(p); if (io !== giroN) return; metti(c);
+    }
+    d.dataset.pagina = ora; vicine(io);
+  } catch (e) { vista_?.(); nota("Non riesco a mostrare la pagina: " + e.message); }
 }
 let scorso = false; // un dito che ha appena sfogliato non apre l'anteprima
 function sfoglia() {
@@ -156,7 +175,10 @@ function sfoglia() {
     const verso = dx < 0 ? 1 : -1, nuova = ora + verso, ok = e.type === "pointerup" && nuova >= 0 && nuova < pagine.length && (Math.abs(dx) > 70 || Math.abs(dx) / (performance.now() - t0) > 0.45);
     if (!ok) return metti(0, true);
     metti(-verso * fg.clientWidth, true); q.style.opacity = 0;
-    setTimeout(async () => { ora = nuova; q.classList.remove("scorre"); await mostra(); metti(verso * 80, false); q.getBoundingClientRect(); metti(0, true); q.style.opacity = ""; }, 140);
+    setTimeout(() => {
+      ora = nuova; q.classList.remove("scorre"); metti(verso * 70, false); let entrata = false;
+      mostra(() => { if (entrata) return; entrata = true; q.getBoundingClientRect(); metti(0, true); q.style.opacity = ""; });
+    }, 90);
   };
   fg.addEventListener("pointerup", fine); fg.addEventListener("pointercancel", fine);
 }
@@ -257,7 +279,7 @@ export async function avviaScanner(f) {
   archivia = f; pagine = await ritrova(); conta(); setTimeout(sfoltisci, 8000);
   const barra = (c) => { document.querySelector("meta[name=theme-color]").content = c; document.documentElement.style.background = document.body.style.background = c; };
   ui.entra.cam = () => { barra("#10161f"); apriCam(); }; // anche l'ora e la batteria stanno sullo scuro della fotocamera
-  ui.esce.cam = () => { chiudiCam(); self.__tema(); sost = null; /* chi esce senza scattare non sostituisce più niente */ }; ui.entra.rev = () => mostra(); ui.esce.rev = () => { giroN++; };
+  ui.esce.cam = () => { chiudiCam(); self.__tema(); sost = null; /* chi esce senza scattare non sostituisce più niente */ }; ui.entra.rev = () => mostra(); ui.esce.rev = (verso) => { giroN++; if (!["bor", "big", "gom", "posa"].includes(verso)) scorda(); };
   document.addEventListener("visibilitychange", () => { if (ui.qui !== "cam") return; if (Lungo.unendo()) return; document.hidden ? chiudiCam() : apriCam(); });
   await Lungo.avvia({ video: () => $("#video"), fotogramma, spegni: () => { chiudiCam(); $("#scatto").disabled = $("#torcia").disabled = true; $("#torcia").setAttribute("aria-pressed", false); }, accendi: () => { if (ui.qui === "cam" && !document.hidden) apriCam(); }, aggiungi: async (r) => { pagine.push({ orig: r.orig, blob: r.blob, punti: r.punti, filtro, forza: 50, giro: 0, lunga: lunga(r.w, r.h) }); ora = pagine.length - 1; await misuraPagina(pagine[ora]); await bozza(); modoCam("Auto"); ui.vai("rev"); if (!r.trovato) nota("Ho tenuto tutto, tavolo compreso: ritaglia da Bordi"); } });
   $("#scatto").onclick = () => (modo === "Lungo" ? Lungo.scatta() : scatta()); $("#pila").onclick = () => { if (modo === "Lungo") return Lungo.correggi(); sost = null; ora = pagine.length - 1; ui.vai("rev"); };

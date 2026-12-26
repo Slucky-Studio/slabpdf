@@ -1,5 +1,5 @@
 // Schermata per annotare e per oscurare: la stessa pagina, con attrezzi diversi.
-import { $, $$, ui, u, esc, nota, apri, chiudi, mem } from "./ui.js";
+import { $, $$, ui, u, esc, nota, apri, chiudi, mem, centraIn } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js";
 import { seleziona } from "../lib/pdf-segni.js"; import { FONT, INTERLINEA, base, fileDi, righe } from "../lib/caratteri.js"; import { piatto } from "../lib/lettura.js";
 let A; export const collegaSegna = (app) => (A = app);
@@ -216,7 +216,7 @@ function formato() {
   o.innerHTML = `<div class="fo"><button data-fo="font" class="fnome" aria-pressed="${E.riga === "font"}" style='font-family:${(FONT[st.f] || FONT.Arial).css}'>${st.f}</button><div class="fcorpo"><button data-fo="meno" aria-label="Più piccolo">−</button><button data-fo="corpi" aria-pressed="${E.riga === "corpi"}" aria-label="Grandezza">${st.corpo}</button><button data-fo="piu" aria-label="Più grande">+</button></div>${b("b", "<b>G</b>", st.b, "Grassetto")}${FONT[st.f]?.dritto ? "" : b("i", "<i>C</i>", st.i, "Corsivo")}${b("u", "<u>S</u>", st.u, "Sottolineato")}${b("a", `<svg viewBox="0 0 24 24"><path d="${ALL[st.a][0]}"/></svg>`, false, ALL[st.a][1])}</div>`
     + `<div class="fo2">${E.riga === "font" ? Object.entries(FONT).map(([n, f]) => `<button data-font="${n}" aria-pressed="${n === st.f}" style='font-family:${f.css}'>${n}</button>`).join("") : E.riga === "corpi" ? CORPI.map((c) => `<button data-corpo="${c}" aria-pressed="${c === st.corpo}">${c}</button>`).join("") : tinte(VIVI, st.c)}</div>`;
   if (E.riga === "font") for (const n of Object.keys(FONT)) carica({ f: n });
-  o.querySelector(".fo2 [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  centraIn(o.querySelector(".fo2"), o.querySelector(".fo2 [aria-pressed=true]"));
   const cambiato = () => { mem.set("stile", E.st); formato(); crescere(); };
   const soloNumero = () => { mem.set("stile", st); o.querySelector('[data-fo="corpi"]').textContent = st.corpo; o.querySelectorAll("[data-corpo]").forEach((x) => x.setAttribute("aria-pressed", +x.dataset.corpo === st.corpo)); crescere(); };
   o.querySelectorAll("button").forEach((x) => (x.onpointerdown = (e) => e.preventDefault()));
