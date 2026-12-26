@@ -1,6 +1,6 @@
 // Ritocchi della scansione: vista grande, gomma magica e firme.
 import { $, $$, ui, apri, chiudi, nota, chiedi1, u, esc } from "./ui.js";
-import { chiedi } from "./motori.js";
+import { chiedi } from "./motori.js"; import { zoomabile } from "./zoom.js";
 import { leggiVario, salvaVario } from "./archivio.js";
 let S; // lo scanner presta pagine e disegno
 const tela = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
@@ -57,30 +57,77 @@ function legaGrande() {
   });
   ui.entra.big = grande; ui.esce.big = () => { giroB++; libera(); $("#grandi").innerHTML = ""; big.scrollLeft = 0; };
 }
-/* ---- gomma magica ---- */
-let G = null; // { p, blob, passi, tratto, r, occupata }
+/* ---- gomma magica e oscura (stessa schermata) ---- */
+let G = null, prossimoModo = "gomma"; // { p, modo, blob, passi, nuove, tratto, r, occupata }
+export function apriOscura() { prossimoModo = "oscura"; ui.vai("gom"); }
+/** I riquadri neri di «Oscura»: sono già nei pixel della pagina, qui si ridisegnano neri pieni anche dopo il filtro. */
+export function disegnaNere(c, giro, nere) {
+  if (!nere?.length) return; const x = c.getContext("2d"), W = giro % 180 ? c.height : c.width, H = giro % 180 ? c.width : c.height;
+  x.save(); x.setTransform(1, 0, 0, 1, c.width / 2, c.height / 2); x.rotate((giro * Math.PI) / 180); x.translate(-W / 2, -H / 2); x.fillStyle = x.strokeStyle = "#000"; x.lineCap = x.lineJoin = "round";
+  for (const o of nere) {
+    if (o.q) x.fillRect(o.q[0] * W, o.q[1] * H, (o.q[2] - o.q[0]) * W, (o.q[3] - o.q[1]) * H);
+    else { x.lineWidth = 2 * o.r * Math.max(W, H); x.beginPath(); o.l.forEach(([a, b], i) => x[i ? "lineTo" : "moveTo"](a * W, b * H)); if (o.l.length === 1) x.lineTo(o.l[0][0] * W + 0.1, o.l[0][1] * H); x.stroke(); }
+  }
+  x.restore();
+}
+/** Il nero scritto nei pixel: sotto non resta niente, nemmeno per la lettura del testo. */
+async function brucia(blob, nere) {
+  const b = await createImageBitmap(blob), c = tela(b.width, b.height); c.getContext("2d").drawImage(b, 0, 0); b.close(); disegnaNere(c, 0, nere);
+  try { return await inBlob(c, "image/jpeg", 0.93); } finally { c.width = c.height = 0; }
+}
 async function disegnaGomma() {
-  const g = G; if (!g) return; const c = await S.componi({ ...g.p, blob: g.blob }, 1800, true); if (g !== G) return;
+  const g = G; if (!g) return; const c = await S.componi({ ...g.p, blob: g.blob, nere: [...(g.p.nere || []), ...g.nuove] }, 1800, true); if (g !== G) return;
   const t = $("#gtela"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0); await disegnaFirme(t, g.p); c.width = c.height = 0;
-  stendi($("#gbanco"), t.parentElement, t.width, t.height); const s = $("#gsegno"), r = t.parentElement.getBoundingClientRect(); s.width = r.width * 2; s.height = r.height * 2;
+  stendi($("#gbanco"), t.parentElement, t.width, t.height); const s = $("#gsegno"); s.width = t.parentElement.clientWidth * 3; s.height = t.parentElement.clientHeight * 3;
 }
 // dal punto toccato sulla pagina girata al punto sull'immagine diritta
 const dritto = ([x, y], g) => (g === 90 ? [y, 1 - x] : g === 180 ? [1 - x, 1 - y] : g === 270 ? [1 - y, x] : [x, y]);
+const raggio = () => 0.002 + 0.068 * (+$("#gmis").value / 100) ** 2; // fine in basso, con più corsa dove serve precisione
 function legaGomma() {
   const s = $("#gsegno"), punto = (e) => { const r = s.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
-  const segna = () => { const x = s.getContext("2d"), l = Math.max(s.width, s.height); x.clearRect(0, 0, s.width, s.height); x.strokeStyle = "rgba(58,151,244,.45)"; x.lineCap = x.lineJoin = "round"; x.lineWidth = 2 * G.r * l; x.beginPath(); G.tratto.forEach(([a, b], i) => x[i ? "lineTo" : "moveTo"](a * s.width, b * s.height)); if (G.tratto.length === 1) x.lineTo(G.tratto[0][0] * s.width + 0.1, G.tratto[0][1] * s.height); x.stroke(); };
-  s.onpointerdown = (e) => { if (!G || G.occupata || G.tratto) return; s.setPointerCapture(e.pointerId); G.tratto = [punto(e)]; segna(); };
-  s.onpointermove = (e) => { if (G?.tratto && !G.occupata) { G.tratto.push(punto(e)); segna(); } };
-  s.onpointerup = s.onpointercancel = async () => {
-    const g = G; if (!g?.tratto || g.occupata) return; g.occupata = true;
-    try { const punti = g.tratto.map((q) => dritto(q, g.p.giro)), b = await createImageBitmap(g.blob), r = await chiedi("img", "gomma", [b, punti, g.r], [b]); if (g !== G) return; g.passi.push(g.blob); g.blob = r.blob; await disegnaGomma(); }
-    catch (e) { nota("Gomma non riuscita: " + e.message); } finally { g.occupata = false; g.tratto = null; if (g === G) s.getContext("2d").clearRect(0, 0, s.width, s.height); }
+  const pulisci = () => s.getContext("2d").clearRect(0, 0, s.width, s.height);
+  const riquadro = () => G.modo === "oscura" && G.tipo === "rett";
+  const segna = () => {
+    const x = s.getContext("2d"), l = Math.max(s.width, s.height); pulisci(); x.strokeStyle = x.fillStyle = G.modo === "oscura" ? "rgba(0,0,0,.6)" : "rgba(58,151,244,.45)"; x.lineCap = x.lineJoin = "round"; x.lineWidth = 2 * G.r * l;
+    if (riquadro()) { const [a, b] = G.tratto[0], [c, d] = G.tratto[G.tratto.length - 1]; return x.fillRect(a * s.width, b * s.height, (c - a) * s.width, (d - b) * s.height); }
+    x.beginPath(); G.tratto.forEach(([a, b], i) => x[i ? "lineTo" : "moveTo"](a * s.width, b * s.height)); if (G.tratto.length === 1) x.lineTo(G.tratto[0][0] * s.width + 0.1, G.tratto[0][1] * s.height); x.stroke();
   };
-  $("#gmis").onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; $$("#gmis button").forEach((z) => z.setAttribute("aria-pressed", z === b)); if (G) G.r = +b.dataset.r; };
-  $("#gindietro").onclick = () => { if (!G?.passi.length || G.occupata) return; G.blob = G.passi.pop(); disegnaGomma(); };
-  $("#gfatto").onclick = async () => { const g = G; if (!g || g.occupata) return; if (g.blob !== g.p.blob) await S.cambia(g.p, g.blob); ui.indietro(); };
-  ui.entra.gom = () => { const p = S.pagina(); if (!p?.blob) return ui.indietro(); G = { p, blob: p.blob, passi: [], tratto: null, r: +$("#gmis [aria-pressed=true]").dataset.r }; disegnaGomma().catch((e) => nota(e.message)); };
-  ui.esce.gom = () => { G = null; };
+  const annulla = () => { if (G?.tratto && !G.occupata) { G.tratto = null; pulisci(); } };
+  const zero = zoomabile($("#gbanco"), $("#gbanco .carta"), annulla);
+  s.onpointerdown = (e) => { if (!G || G.occupata || G.tratto) return; try { s.setPointerCapture(e.pointerId); } catch {} G.tratto = [punto(e)]; segna(); };
+  s.onpointermove = (e) => { if (G?.tratto && !G.occupata) { G.tratto.push(punto(e)); segna(); } };
+  s.onpointercancel = annulla;
+  s.onpointerup = async () => {
+    const g = G; if (!g?.tratto || g.occupata) return; g.occupata = true;
+    try {
+      const punti = g.tratto.map((q) => dritto(q, g.p.giro));
+      if (g.modo === "oscura") {
+        if (riquadro()) { const [a, b] = punti[0], [c, d] = punti[punti.length - 1]; if (Math.abs(a - c) < 0.004 || Math.abs(b - d) < 0.004) return; g.nuove.push({ q: [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)] }); }
+        else g.nuove.push({ l: punti, r: g.r });
+      } else { const b = await createImageBitmap(g.blob), r = await chiedi("img", "gomma", [b, punti, g.r], [b]); if (g !== G) return; g.passi.push(g.blob); g.blob = r.blob; }
+      await disegnaGomma();
+    } catch (e) { nota((g.modo === "oscura" ? "Non riuscito: " : "Gomma non riuscita: ") + e.message); } finally { g.occupata = false; g.tratto = null; if (g === G) pulisci(); }
+  };
+  // mentre si sceglie la grandezza, un cerchio al centro la mostra
+  $("#gmis").oninput = () => { if (!G) return; G.r = raggio(); pulisci(); const x = s.getContext("2d"); x.fillStyle = "rgba(58,151,244,.55)"; x.beginPath(); x.arc(s.width / 2, s.height / 2, G.r * Math.max(s.width, s.height), 0, 7); x.fill(); };
+  $("#gmis").onchange = () => pulisci();
+  const tipo = (t) => { $$("#gtipo button").forEach((z) => z.setAttribute("aria-pressed", z.dataset.k === t)); if (G) G.tipo = t; $("#grande").style.visibility = G?.modo === "oscura" && t === "rett" ? "hidden" : ""; };
+  $("#gtipo").onclick = (e) => { const b = e.target.closest("[data-k]"); if (b) tipo(b.dataset.k); };
+  $("#gindietro").onclick = () => { if (!G || G.occupata) return; if (G.modo === "oscura") { if (!G.nuove.pop()) return; } else { if (!G.passi.length) return; G.blob = G.passi.pop(); } disegnaGomma(); };
+  $("#gfatto").onclick = async () => {
+    const g = G; if (!g || g.occupata) return; g.occupata = true;
+    try {
+      if (g.modo === "oscura") { if (g.nuove.length) await S.oscura(g.p, await brucia(g.p.blob, g.nuove), g.nuove); }
+      else if (g.blob !== g.p.blob) await S.cambia(g.p, g.blob);
+      ui.indietro();
+    } catch (e) { nota("Non riuscito: " + e.message); } finally { g.occupata = false; }
+  };
+  ui.entra.gom = () => {
+    const modo = prossimoModo; prossimoModo = "gomma"; const p = S.pagina(); if (!p?.blob) return ui.indietro(); G = { p, modo, blob: p.blob, passi: [], nuove: [], tratto: null, r: raggio(), tipo: "rett" }; zero(); pulisci();
+    $("#gtit").textContent = modo === "oscura" ? "Oscura" : "Gomma magica"; $("#gdice").textContent = modo === "oscura" ? "Copri i dati riservati. Due dita per ingrandire." : "Passa il dito su quello che vuoi togliere. Due dita per ingrandire.";
+    $("#gtipo").hidden = modo !== "oscura"; $("#gbanco").classList.toggle("con", modo === "oscura"); tipo("rett"); disegnaGomma().catch((e) => nota(e.message));
+  };
+  ui.esce.gom = () => { G = null; $("#gtela").width = $("#gtela").height = $("#gsegno").width = $("#gsegno").height = 0; };
 }
 /* ---- firme salvate ---- */
 const leggi = async () => (await leggiVario("firme").catch(() => 0)) || [];
@@ -157,8 +204,9 @@ function dellaScansione() {
     async salva([l]) { p.firme = l.map(({ blob, x, y, w, g }) => ({ blob, x, y, w, g })); if (!p.firme.length) delete p.firme; await S.salvaBozza(); ui.indietro(); },
   };
 }
+let zeroPosa = () => {};
 async function pagina(i) {
-  const io = P; io.i = i; io.pronta = false; $$("#pcarta .fm").forEach((z) => z.remove()); $$("#pfila button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.i === i));
+  zeroPosa(); const io = P; io.i = i; io.pronta = false; $$("#pcarta .fm").forEach((z) => z.remove()); $$("#pfila button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.i === i));
   const c = await io.b.tela(i); if (io !== P || io.i !== i) return; const t = $("#ptela"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0);
   io.firme = io.tutte[i] ||= io.b.firme ? await io.b.firme(c, i) : []; c.width = c.height = 0; stendi($("#pbanco"), $("#pcarta"), t.width, t.height); io.pronta = true; await segnaFirme();
 }
@@ -166,18 +214,19 @@ async function apriPosa() {
   const b = prossimo || dellaScansione(); prossimo = null; if (!b) return ui.indietro();
   P = { b, i: 0, giro: b.giro || 0, tutte: [], firme: [] };
   // la stessa schermata serve la firma disegnata e il timbro della firma digitale
-  $("#ptit").textContent = b.titolo || "Firma"; $("#pdice").textContent = b.nota || "Trascina la firma dove serve. Per ingrandirla tira il pallino blu."; $("#pnuova").textContent = b.bottone || "Aggiungi firma"; $("#pfatto").textContent = b.fine || "Fatto"; $("#pfatto").disabled = false;
+  $("#ptit").textContent = b.titolo || "Firma"; $("#pdice").textContent = b.nota || "Trascina la firma. Il pallino blu la ingrandisce, due dita ingrandiscono la pagina."; $("#pnuova").textContent = b.bottone || "Aggiungi firma"; $("#pfatto").textContent = b.fine || "Fatto"; $("#pfatto").disabled = false;
   $("#pfila").hidden = b.n < 2; $("#pbanco").classList.toggle("con", b.n > 1); $("#pfila").innerHTML = b.n > 1 ? Array.from({ length: b.n }, (_, i) => `<button data-i="${i}" aria-label="Pagina ${i + 1}">${i + 1}</button>`).join("") : "";
   $("#ptela").width = $("#ptela").height = 0; const io = P; await pagina(b.da || 0); if (io === P && !P.tutte.some((l) => l?.length)) apriFirme(metti);
 }
 function legaPosa() {
   const c = $("#pcarta"); let m = null;
+  zeroPosa = zoomabile($("#pbanco"), c, () => { if (!m) return; Object.assign(m.f, { x: m.fx, y: m.fy, w: m.w }); m = null; segnaFirme(); });
   c.onpointerdown = (e) => {
     const el = e.target.closest(".fm"); if (!el || !P?.pronta) return; const f = P.firme[+el.dataset.i]; if (e.target.tagName === "B") { P.firme.splice(+el.dataset.i, 1); return segnaFirme(); }
-    m = { f, el, id: e.pointerId, x: e.clientX, y: e.clientY, fx: f.x, fy: f.y, w: f.w, scala: e.target.tagName === "I", r: el.offsetHeight / el.offsetWidth }; c.setPointerCapture(e.pointerId);
+    m = { f, el, id: e.pointerId, x: e.clientX, y: e.clientY, fx: f.x, fy: f.y, w: f.w, scala: e.target.tagName === "I", r: el.offsetHeight / el.offsetWidth }; try { c.setPointerCapture(e.pointerId); } catch {}
   };
   c.onpointermove = (e) => {
-    if (!m || e.pointerId !== m.id) return; const W = c.clientWidth, H = c.clientHeight, dx = (e.clientX - m.x) / W, dy = (e.clientY - m.y) / H, lim = (v) => Math.max(0, Math.min(1, v));
+    if (!m || e.pointerId !== m.id) return; const W = c.clientWidth, H = c.clientHeight, R = c.getBoundingClientRect(), dx = (e.clientX - m.x) / R.width, dy = (e.clientY - m.y) / R.height, lim = (v) => Math.max(0, Math.min(1, v));
     if (m.scala) { const w = Math.max(0.08, Math.min(1, m.w + dx * 2)); m.f.w = w; } else { m.f.x = lim(m.fx + dx); m.f.y = lim(m.fy + dy); }
     const w = m.f.w * W, h = w * m.r; Object.assign(m.el.style, { left: m.f.x * W - w / 2 + "px", top: m.f.y * H - h / 2 + "px", width: w + "px", height: h + "px" });
   };
@@ -185,7 +234,7 @@ function legaPosa() {
   $("#pnuova").onclick = () => { if (!P) return; if (!P.b.aggiungi) return apriFirme(metti); if (!P.pronta) return; P.b.aggiungi(P.tutte, P.i); segnaFirme(); };
   $("#pfila").onclick = (e) => { const b = e.target.closest("button"); if (b && P) pagina(+b.dataset.i).catch((z) => nota(z.message)); };
   $("#pfatto").onclick = async () => { if (!P?.pronta) return; try { await P.b.salva(Array.from({ length: P.b.n }, (_, i) => P.tutte[i] || [])); } catch (e) { nota("Non salvato: " + e.message); } };
-  ui.entra.posa = () => apriPosa().catch((e) => nota("Non riesco ad aprire la pagina: " + e.message)); ui.esce.posa = () => { P = null; segnaFirme(); };
+  ui.entra.posa = () => apriPosa().catch((e) => nota("Non riesco ad aprire la pagina: " + e.message)); ui.esce.posa = () => { P = null; segnaFirme(); zeroPosa(); $("#ptela").width = $("#ptela").height = 0; };
   $("#ffirma").onchange = async (e) => {
     const l = [...e.target.files]; e.target.value = ""; if (!l.length || !scegliendo) return; const scelta = scegliendo; chiudi(); nota("Preparo la firma");
     const buone = []; for (const f of l) { try { const s = await daFoto(f); if (s) buone.push(await inBlob(s)); } catch {} }

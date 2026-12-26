@@ -288,3 +288,12 @@ textarea.scrivi.alta{height:auto;padding:12px 14px;resize:none;font:inherit;font
 .cest{display:flex;align-items:center;gap:8px;padding:10px 12px}.cest+.cest{border-top:1px solid rgba(var(--rig),.14)}.cest>div{flex:1;min-width:0}.cest b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cest small{color:var(--dim)}.cest button{flex:none;min-height:44px;min-width:44px;padding:0 12px;border-radius:14px;font-weight:600;font-size:14px}.cest .rossa{color:#d0343a;display:grid;place-items:center}.cest .rossa svg{width:20px;height:20px}
 #rev{overflow-x:hidden}
 .marchio .logo{width:44px;height:44px;flex:none;border-radius:11px;box-shadow:4px 5px 8px -2px rgba(var(--omb),.5)}
+.ingrandito{overflow:hidden}
+.fm i,.fm b{transform:scale(calc(1/var(--z,1)))}
+.fm{outline-width:calc(1.5px/var(--z,1))}
+#segni circle{r:calc(12px/var(--z,1));stroke-width:calc(3px/var(--z,1))}
+#segni polygon{stroke-width:calc(2.5px/var(--z,1))}
+.grand{display:flex;align-items:center;gap:12px;margin-bottom:8px;font-size:14px}.grand input{flex:1}
+#gom .banco{height:calc(100dvh - 290px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#gom .banco.con{height:calc(100dvh - 344px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#gtipo{margin-bottom:8px}

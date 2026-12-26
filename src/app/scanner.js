@@ -1,7 +1,7 @@
 // Fotocamera e revisione. Le pagine non salvate restano in una bozza: se iOS chiude l'app non si perdono.
 import { $, $$, ui, apri, chiudi, nota, chiedi1, u, mem, centraIn } from "./ui.js";
 import { sposta } from "./gesti.js";
-import { legaExtra, disegnaFirme } from "./extra.js";
+import { legaExtra, disegnaFirme, disegnaNere, apriOscura } from "./extra.js"; import { zoomabile } from "./zoom.js";
 import { chiedi, spegni } from "./motori.js";
 import { leggiVario, salvaVario, chiaviVarie } from "./archivio.js"; import { diverso, ricorda } from "../lib/foglio.js";
 import { Lungo } from "./lungo.js"; import { lunga, scala } from "../lib/misure.js";
@@ -54,18 +54,30 @@ async function pixel(c) {
   const d = c.getContext("2d")?.getImageData(0, 0, c.width, c.height); if (!d) throw new Error("memoria piena"); return d;
 }
 const libera = (...t) => t.forEach((c) => c && (c.width = c.height = 0)); // Safari restituisce la memoria delle tele solo così
+/** Un fotogramma tutto a zero non è buio (il buio ha sempre un po' di rumore): la fotocamera o la memoria si sono bloccate. */
+function vuoto(c) {
+  const t = (tele.v ||= Object.assign(document.createElement("canvas"), { width: 16, height: 16 })), x = t.getContext("2d", { willReadFrequently: true });
+  try { x.clearRect(0, 0, 16, 16); x.drawImage(c, 0, 0, 16, 16); return !x.getImageData(0, 0, 16, 16).data.some((v, i) => i % 4 < 3 && v > 0); } catch { return true; }
+}
+let riaperta = -1e9;
+/** Chiude e riapre la fotocamera da sola: prima toccava chiudere l'app. */
+function riapri() {
+  if (ui.qui !== "cam" || performance.now() - riaperta < 8000) return false; riaperta = performance.now();
+  libera(tele.p, tele.v); tele.p = tele.v = null; scorda(); chiudiCam(); apriCam(); return true;
+}
 let visto = null; // ultimo rettangolo mostrato, in frazioni 0..1
 const SICURO = 0.8, QUASI = 0.62;
 let presa1 = null, incorso = 0; // ultimo foglio preso in automatico; scatti ancora in lavorazione
 async function segui(io, v) {
-  let prec, segno, fermo = 0, perso = 0, guasti = 0; visto = null; presa1?.m.uscito(); avviso("Preparo la ricerca del foglio");
+  let prec, segno, fermo = 0, perso = 0, guasti = 0, neri = 0; visto = null; presa1?.m.uscito(); avviso("Preparo la ricerca del foglio");
   while (io === vivo) {
     if (modo === "Lungo") { visto = prec = null; $("#quad").setAttribute("points", ""); Lungo.avviso(); }
     else if (v.videoWidth && !occupato) {
       let c, w, h, diag, r;
+      if (flusso?.getVideoTracks()[0]?.readyState === "ended" && riapri()) return;
       // un fotogramma andato male (memoria piena, motore caduto) non deve fermare la ricerca
-      try { c = fotogramma(v, 480); w = c.width; h = c.height; diag = Math.hypot(w, h); const b = await pixel(c); r = await chiedi("img", "bordi", [b, prec], [b.data ? b.data.buffer : b]); guasti = 0; }
-      catch (e) { if (io !== vivo) return; console.warn("ricerca del foglio", e); visto = prec = segno = null; $("#quad").setAttribute("points", ""); scorda(); if (++guasti % 3 === 0) spegni("img"); avviso(guasti < 6 ? "Cerco il foglio" : "Faccio fatica a cercare il foglio: puoi scattare col pulsante"); await new Promise((k) => setTimeout(k, Math.min(1500, 200 * guasti))); continue; }
+      try { c = fotogramma(v, 480); w = c.width; h = c.height; diag = Math.hypot(w, h); const b = await pixel(c); r = await chiedi("img", "bordi", [b, prec], [b.data ? b.data.buffer : b]); guasti = 0; neri = vuoto(c) ? neri + 1 : 0; if (neri > 15 && riapri()) return; }
+      catch (e) { if (io !== vivo) return; console.warn("ricerca del foglio", e); visto = prec = segno = null; $("#quad").setAttribute("points", ""); scorda(); if (++guasti % 3 === 0) spegni("img"); if (guasti === 6 && riapri()) return; avviso(guasti < 6 ? "Cerco il foglio" : "Faccio fatica a cercare il foglio: puoi scattare col pulsante"); await new Promise((k) => setTimeout(k, Math.min(1500, 200 * guasti))); continue; }
       if (io !== vivo) return; if (occupato || modo === "Lungo") continue; const q = $("#quad"); $("#contorno").setAttribute("viewBox", `0 0 ${w} ${h}`);
       if (r.punti && r.forza > 0.45) {
         const mossa = (a) => (a ? Math.max(...a.map((p, i) => Math.hypot(p.x - r.punti[i].x, p.y - r.punti[i].y))) / diag : 1), m = mossa(prec), sicuro = r.forza >= SICURO, ferma = segno && diverso(segno, r.segno) < 0.5; perso = 0; segno = r.segno;
@@ -102,13 +114,14 @@ async function scatta() {
   const v = $("#video"); if (occupato || !v.videoWidth) return; occupato = true; const guida = visto && performance.now() - visto.t < 700 ? visto.p : null, vecchia = sost; sost = null; presa1 = guida && { m: ricorda(visto.segno), p: visto.px };
   const p = { attesa: true, blob: null, filtro: vecchia?.filtro || filtro, forza: 50, giro: 0 }; let fine; coda = Promise.all([coda, new Promise((k) => (fine = k))]); incorso++;
   const rivedi = () => { conta(); if (ui.qui === "rev" && pagine[ora] === p) mostra(); };
+  let c, m;
   try {
     while (incorso > 4) await new Promise((k) => setTimeout(k, 60)); // la foto intera pesa: al massimo quattro in memoria
-    const c = fotogramma(v), k = Math.min(1, 1000 / Math.max(c.width, c.height)), m = document.createElement("canvas"); m.width = c.width * k; m.height = c.height * k; m.getContext("2d").drawImage(c, 0, 0, m.width, m.height);
+    c = fotogramma(v); if (vuoto(c)) throw new Error("la fotocamera non ha dato l'immagine"); const k = Math.min(1, 1000 / Math.max(c.width, c.height)); m = document.createElement("canvas"); m.width = c.width * k; m.height = c.height * k; m.getContext("2d").drawImage(c, 0, 0, m.width, m.height);
     $("#lampo2").animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 260 });
     const dove = pagine.indexOf(vecchia); if (dove >= 0) { pagine[dove] = p; ora = dove; } else { pagine.push(p); ora = pagine.length - 1; }
     conta(); if (dove < 0) volo(m, guida);
-    const [b, mb] = await Promise.all([createImageBitmap(c), createImageBitmap(m)]); libera(c, m);
+    const [b, mb] = await Promise.all([createImageBitmap(c), createImageBitmap(m)]);
     if (!b || !mb) throw new Error("memoria piena, riprova fra un attimo");
     const piccola = chiedi("img", "anteprima", [mb, guida, p.filtro], [mb]).then((r) => { if (p.attesa) { p.vista = { b: r.vista, di: p.filtro }; rivedi(); } }).catch(() => {});
     chiedi("scatto", "prendi", [b, guida, p.filtro], [b]).then((r) => {
@@ -117,8 +130,8 @@ async function scatta() {
     }).catch((e) => { via(e); }).finally(() => { incorso--; fine(); rivedi(); });
     if (dove >= 0) { await piccola; ui.vai("rev"); }
   } catch (e) { incorso--; fine(); via(e); conta(); }
-  finally { occupato = false; }
-  function via(e) { const i = pagine.indexOf(p); if (i >= 0) { if (vecchia) pagine[i] = vecchia; else pagine.splice(i, 1); } presa1 = null; nota("Scatto non riuscito: " + e.message); if (ui.qui === "rev") mostra(); }
+  finally { libera(c, m); occupato = false; }
+  function via(e) { const i = pagine.indexOf(p); if (i >= 0) { if (vecchia) pagine[i] = vecchia; else pagine.splice(i, 1); } presa1 = null; nota(riapri() ? "Scatto non riuscito: riapro la fotocamera, rifallo" : "Scatto non riuscito, rifallo" + (e instanceof DOMException ? "" : ": " + e.message)); if (ui.qui === "rev") mostra(); }
 }
 async function aggiungi(b, guida) { const r = await chiedi("img", "prendi", [b, guida, filtro], [b]); pagine.push({ blob: r.blob, orig: r.orig, punti: r.punti, vista: { b: r.vista, di: filtro }, filtro, forza: 50, giro: 0 }); await bozza(); return r.trovato; }
 /** Foto scelte dalla libreria: stesso percorso di uno scatto. */
@@ -133,12 +146,12 @@ function disegna(c, b, g) { const s = g % 180; c.width = s ? b.height : b.width;
 const applica = async (p, lato) => { const b = await createImageBitmap(p.blob), k = lato ? scala(b.width, b.height, lato) : 1; let d = b; if (k < 1) { d = await createImageBitmap(b, { resizeWidth: Math.round(b.width * k), resizeHeight: Math.round(b.height * k), resizeQuality: "high" }); b.close(); } return (await chiedi("img", "applica", [d, p.filtro, p.forza], [d])).b; };
 /** La pagina come verrà salvata: filtro, rotazione e firme. */
 async function componi(p, lato, senzaFirme) {
-  const b = await applica(p, lato), c = document.createElement("canvas"); disegna(c, b, p.giro); b.close();
+  const b = await applica(p, lato), c = document.createElement("canvas"); disegna(c, b, p.giro); b.close(); disegnaNere(c, p.giro, p.nere);
   if (!senzaFirme) await disegnaFirme(c, p); return c;
 }
 // Le pagine vicine a quella mostrata si preparano prima: sfogliando compaiono subito.
 const preparate = new Map(), nBlob = new WeakMap(); let serieB = 0;
-const chiaveDi = (p) => { if (!nBlob.has(p.blob)) nBlob.set(p.blob, ++serieB); return `${nBlob.get(p.blob)}|${p.filtro}|${p.forza}|${p.giro}|${JSON.stringify(p.firme || 0)}`; };
+const chiaveDi = (p) => { if (!nBlob.has(p.blob)) nBlob.set(p.blob, ++serieB); return `${nBlob.get(p.blob)}|${p.filtro}|${p.forza}|${p.giro}|${JSON.stringify(p.firme || 0)}|${p.nere?.length || 0}`; };
 function prepara(p) {
   const k = chiaveDi(p); let v = preparate.get(p); if (v?.k === k) return v.fatta;
   v?.fatta.then((c) => libera(c), () => {}); v = { k, c: null }; preparate.set(p, v); v.fatta = componi(p, 1800).then((c) => (v.c = c), (e) => { if (preparate.get(p) === v) preparate.delete(p); throw e; }); return v.fatta;
@@ -202,8 +215,10 @@ function chiediElimina() {
   const n = pagine.length;
   apri("Elimina", n > 1 ? `<button class="pieno grande rosso" id="si">Solo la pagina ${ora + 1}</button><button class="pieno grande rosso" id="tutte">Tutto</button>` : '<button class="pieno grande rosso" id="si">Elimina la scansione</button>', () => { $("#si").onclick = () => { chiudi(); n > 1 ? togli(ora) : togli(); }; if (n > 1) $("#tutte").onclick = () => { chiudi(); togli(); }; });
 }
+/** Pagina con parti coperte: anche la foto di partenza diventa questa, così «Bordi» non riporta fuori quello che è nascosto. */
+async function oscura(p, blob, nuove) { await cambia(p, blob); p.nere = [...(p.nere || []), ...nuove]; p.orig = blob; delete p.punti; delete p.vista; await bozza(); }
 /** Ogni ritocco della pagina si può annullare con la freccia in alto. */
-async function cambia(p, blob) { p.storia = [...(p.storia || []), p.blob].slice(-6); p.blob = blob; delete p.vista; await bozza(); conta(); }
+async function cambia(p, blob) { p.storia = [...(p.storia || []), p.blob].slice(-6); p.storiaN = [...(p.storiaN || []), { nere: p.nere || null, orig: p.orig || null, punti: p.punti || null }].slice(-6); p.blob = blob; delete p.vista; await bozza(); conta(); }
 async function lavora(id, motore, op, avviso_, fatto) {
   const p = pagine[ora], prima = p.blob; if ($("#rev").classList.contains("attende")) return; $("#rev").classList.add("attende"); nota(avviso_);
   try { const m = await createImageBitmap(prima), r = await chiedi(motore, op, [m], [m]); if (!pagine.includes(p) || p.blob !== prima) return; await cambia(p, r.blob); nota(fatto); }
@@ -217,10 +232,10 @@ const STR = {
   gomma: ["Gomma", "gomma", () => ui.vai("gom")],
   pulisci: ["Pulisci", "pulisci", () => lavora("pulisci", "img", "pulisci", "Pulisco la pagina", "Pagina pulita")],
   firma: ["Firma", "firma", () => ui.vai("posa")],
-  spiana: ["Spiana", "spiano", () => lavora("spiana", "dritto", "spiana", "Spiano la pagina: la prima volta scarica il motore", "Pagina spianata")],
+  oscura: ["Oscura", "oscura", apriOscura],
 };
 const usa = (k) => { if (!pagine[ora]) return; if (pagine[ora].attesa && k !== "elimina") return nota("Un attimo, sto ancora ritagliando"); STR[k][2](); };
-const preferiti = () => { const l = (mem.get("pref") || []).filter((k) => STR[k]); return l.length === 3 ? l : ["bordi", "ruota", "elimina"]; };
+const preferiti = () => { const l = (mem.get("pref") || []).map((k) => (k === "spiana" ? "oscura" : k)).filter((k) => STR[k]); return l.length === 3 ? l : ["bordi", "ruota", "elimina"]; };
 const tasto = (k, extra = "") => `<button class="lastra${k === "elimina" ? " pericolo" : ""}" data-s="${k}" ${extra}>${u(STR[k][1])}<span>${STR[k][0]}</span></button>`;
 const barraStrumenti = () => ($("#pref").innerHTML = preferiti().map((k) => tasto(k)).join(""));
 function altro(scelta) {
@@ -241,7 +256,7 @@ function vaiCam() {
 let foto, pt, presa = null, K = 1;
 const NOMI = ["in alto a sinistra", "in alto a destra", "in basso a destra", "in basso a sinistra"];
 async function apriBordi() {
-  const p = pagine[ora]; if (!p || p.attesa) return ui.indietro(); const io = ora; pt = (p.punti || [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]).map((q) => ({ ...q }));
+  const p = pagine[ora]; if (!p || p.attesa) return ui.indietro(); zeroBordi(); const io = ora; pt = (p.punti || [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]).map((q) => ({ ...q }));
   try { const b = await createImageBitmap(p.orig || p.blob); if (ui.qui !== "bor" || io !== ora) return b.close(); foto?.close(); foto = b; } catch (e) { nota("Non riesco ad aprire la foto: " + e.message); return ui.indietro(); }
   const A = $("#area").getBoundingClientRect(), k = Math.min((A.width - 28) / foto.width, (A.height - 28) / foto.height), w = Math.round(foto.width * k), h = Math.round(foto.height * k), c = $("#intera"), r = Math.min(3, devicePixelRatio || 1); K = k;
   $("#tavola").style.width = w + "px"; $("#tavola").style.height = h + "px"; c.width = w * r; c.height = h * r; const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(foto, 0, 0, c.width, c.height); $("#segni").setAttribute("viewBox", `0 0 ${w} ${h}`); segna();
@@ -256,17 +271,19 @@ function lente(q) { // ingrandimento dell'angolo, lontano dal dito
   x.strokeStyle = "#3a97f4"; x.lineWidth = 4; x.beginPath(); for (const j of [3, 1]) { const o = pt[(pt.indexOf(q) + j) % 4]; x.moveTo(L / 2, L / 2); const dx = (o.x - q.x) * foto.width, dy = (o.y - q.y) * foto.height, n = Math.hypot(dx, dy) || 1; x.lineTo(L / 2 + (dx / n) * L, L / 2 + (dy / n) * L); } x.stroke();
   c.hidden = false; const T = $("#tavola"), sx = q.x < 0.5; c.style.left = sx ? "auto" : "8px"; c.style.right = sx ? "8px" : "auto"; c.style.top = q.y < 0.5 ? "auto" : "8px"; c.style.bottom = q.y < 0.5 ? "8px" : "auto";
 }
+let zeroBordi = () => {};
 function legaBordi() {
+  zeroBordi = zoomabile($("#area"), $("#tavola"), () => { if (presa) { presa.i.forEach((i, k) => (pt[i] = presa.da[k])); presa = null; $("#lente").hidden = true; segna(); } });
   const a = $("#area"), qui = (e) => { const r = $("#tavola").getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, w: r.width, h: r.height }; };
   a.onpointerdown = (e) => {
     if (!foto || presa) return; const m = qui(e), D = (q) => Math.hypot((q.x - m.x) * m.w, (q.y - m.y) * m.h), an = pt.map((q, i) => [D(q), [i]]), la = pt.map((q, i) => { const o = pt[(i + 1) % 4]; return [D({ x: (q.x + o.x) / 2, y: (q.y + o.y) / 2 }) + 6, [i, (i + 1) % 4]]; }), v = [...an, ...la].sort((x, y) => x[0] - y[0])[0]; if (v[0] > 56) return;
-    presa = { id: e.pointerId, i: v[1], m, da: v[1].map((i) => ({ ...pt[i] })) }; a.setPointerCapture(e.pointerId); if (v[1].length === 1) lente(pt[v[1][0]]);
+    presa = { id: e.pointerId, i: v[1], m, da: v[1].map((i) => ({ ...pt[i] })) }; try { a.setPointerCapture(e.pointerId); } catch {} if (v[1].length === 1) lente(pt[v[1][0]]);
   };
   a.onpointermove = (e) => { if (!presa || e.pointerId !== presa.id) return; const m = qui(e), n = pt.map((q) => ({ ...q })), l = (z) => Math.max(0, Math.min(1, z)); presa.i.forEach((i, k) => (n[i] = { x: l(presa.da[k].x + m.x - presa.m.x), y: l(presa.da[k].y + m.y - presa.m.y) })); if (!convesso(n)) return; pt = n; segna(); if (presa.i.length === 1) lente(pt[presa.i[0]]); };
   a.onpointerup = a.onpointercancel = () => { presa = null; $("#lente").hidden = true; };
   $("#tuttaf").onclick = () => { pt = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]; segna(); };
   $("#ritrova").onclick = async () => { if (!foto) return; const k = Math.min(1, 720 / Math.max(foto.width, foto.height)); try { const b = await createImageBitmap(foto, { resizeWidth: Math.round(foto.width * k), resizeHeight: Math.round(foto.height * k), resizeQuality: "high" }), r = await chiedi("img", "cerca", [b], [b]); if (ui.qui !== "bor") return; if (r.punti) { pt = r.punti; segna(); } else nota("Non trovo il foglio: sposta tu gli angoli"); } catch (e) { nota("Ricerca non riuscita: " + e.message); } };
-  $("#fattob").onclick = async (e) => { const b = e.currentTarget, p = pagine[ora], q = pt; if (!p || b.disabled) return; b.disabled = true; b.textContent = "Taglio"; try { const orig = p.orig || p.blob, m = await createImageBitmap(orig), r = await chiedi("img", "ritaglia", [m, q], [m]); Object.assign(p, { blob: r.blob, orig, punti: q }); delete p.vista; await misuraPagina(p); delete p.storia; delete p.firme; await bozza(); conta(); if (ui.qui === "bor") ui.indietro(); } catch (x) { nota("Taglio non riuscito: " + x.message); } finally { b.disabled = false; b.textContent = "Applica"; } };
+  $("#fattob").onclick = async (e) => { const b = e.currentTarget, p = pagine[ora], q = pt; if (!p || b.disabled) return; b.disabled = true; b.textContent = "Taglio"; try { const orig = p.orig || p.blob, m = await createImageBitmap(orig), r = await chiedi("img", "ritaglia", [m, q], [m]); Object.assign(p, { blob: r.blob, orig, punti: q }); delete p.vista; await misuraPagina(p); delete p.storia; delete p.storiaN; delete p.nere; delete p.firme; await bozza(); conta(); if (ui.qui === "bor") ui.indietro(); } catch (x) { nota("Taglio non riuscito: " + x.message); } finally { b.disabled = false; b.textContent = "Applica"; } };
 }
 /** Dopo un taglio o una rotazione dei pixel: la pagina è ancora lunga? */
 async function misuraPagina(p) { const b = await createImageBitmap(p.blob); p.lunga = lunga(b.width, b.height) && b.height > b.width; b.close(); }
@@ -298,12 +315,12 @@ export async function avviaScanner(f) {
   barraStrumenti(); $("#pref").onclick = (e) => { const b = e.target.closest("[data-s]"); if (b) usa(b.dataset.s); };
   sposta($("#pref"), (l) => mem.set("pref", l.map((b) => b.dataset.s)));
   $("#altri").onclick = () => altro(); $("#filtro").onclick = scegliFiltro;
-  $("#indie").onclick = () => { const p = pagine[ora]; if (!p?.storia?.length) return; p.blob = p.storia.pop(); delete p.vista; bozza(); conta(); mostra(); nota("Annullato"); };
+  $("#indie").onclick = () => { const p = pagine[ora]; if (!p?.storia?.length) return; p.blob = p.storia.pop(); Object.assign(p, p.storiaN?.pop()); delete p.vista; bozza(); conta(); mostra(); nota("Annullato"); };
   $("#fila").onclick = (e) => { const b = e.target.closest("button"); if (b) { ora = +b.dataset.i; mostra(); } };
   sfoglia();
   $("#quadro").onclick = () => { if (scorso) return; if (pagine[ora] && !pagine[ora].attesa) ui.vai("big"); };
   ui.entra.bor = apriBordi; ui.esce.bor = () => { foto?.close(); foto = null; }; legaBordi();
-  legaExtra({ pagina: () => pagine[ora], pagine: () => pronte(), ora: () => ora, componi, cambia, salvaBozza: bozza, disegna, applica });
+  legaExtra({ oscura, pagina: () => pagine[ora], pagine: () => pronte(), ora: () => ora, componi, cambia, salvaBozza: bozza, disegna, applica });
   $("#altra").onclick = () => { sost = null; vaiCam(); };
   $("#formato").onclick = () => { const p = pagine[ora]; if (!p) return; p.a4 = !p.a4; bozza(); mostra(); };
   return pagine.length;
