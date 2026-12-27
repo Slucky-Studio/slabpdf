@@ -154,7 +154,7 @@ async function eliminaDoc(d) {
   const c = nelFoglio(), ora_ = Date.now();
   try { await AR.butta(d.id, ora_); } catch (e) { return nota("Non eliminato: " + e.message); }
   d.via = ora_; cestino.push(d); A.docs.splice(A.docs.indexOf(d), 1); elenchi(); if (c !== null) apriCartella(c);
-  nota(`"${d.n.length > 24 ? d.n.slice(0, 23) + "…" : d.n}" eliminato`, async () => {
+  nota("Eliminato", async () => {
     if (!cestino.includes(d)) return;
     try { await ripristinaDoc([d]); } catch (e) { return nota("Non ripristinato: " + e.message); }
     if (c !== null && nelFoglio() === c) apriCartella(c);

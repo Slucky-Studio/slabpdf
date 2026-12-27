@@ -10,10 +10,11 @@ export const nota = (t, annulla) => {
   if (annulla) return barraAnnulla(t, annulla);
   const n = $("#nota"); n.textContent = t; n.classList.add("on"); clearTimeout(tn); tn = setTimeout(() => n.classList.remove("on"), 2600 + t.length * 25);
 };
-export const DURATA_ANNULLA = 10000;
+export const DURATA_ANNULLA = 5000;
 function barraAnnulla(t, annulla) {
   const n = $("#annullo"), b = document.createElement("button"), s = document.createElement("span"), via = () => { clearTimeout(ta); n.classList.remove("on"); };
   s.textContent = t; b.textContent = "Annulla"; b.onclick = () => { if (!n.classList.contains("on")) return; via(); annulla(); };
+  let da = null; n.onpointerdown = (e) => (da = [e.clientX, e.clientY]); n.onpointermove = (e) => { if (da && Math.hypot(e.clientX - da[0], e.clientY - da[1]) > 30) { da = null; via(); } }; n.onpointerup = n.onpointercancel = () => (da = null); // si butta via trascinandola
   n.replaceChildren(s, b); $("#nota").classList.remove("on"); n.classList.add("on"); clearTimeout(ta); ta = setTimeout(via, DURATA_ANNULLA);
 }
 /** iOS a volte sposta tutta la pagina per la tastiera e la lascia spostata: la rimetto a posto e alzo i fogli sopra i tasti. */
