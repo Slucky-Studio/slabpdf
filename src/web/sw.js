@@ -4,7 +4,7 @@ const GUSCIO = "slab-guscio-__VERSIONE__", MOTORI = "slab-motori-1", LISTA = __G
 const base = new URL("./", self.location.href).href, FILE = new Set(LISTA.map((f) => new URL(f, base).href));
 self.addEventListener("install", (e) => e.waitUntil(caches.open(GUSCIO).then((c) => c.addAll(LISTA.map((f) => new Request(f, { cache: "reload" }))))));
 self.addEventListener("message", (e) => { if (e.data === "attiva") self.skipWaiting(); });
-self.addEventListener("activate", (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith("slab-guscio-") && k !== GUSCIO) await caches.delete(k); await self.clients.claim(); })()));
+self.addEventListener("activate", (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith("slab-guscio-") && k !== GUSCIO) await caches.delete(k); await (await caches.open(MOTORI)).delete(new URL("vendor/modelli/UVDoc_grid.onnx", base).href); await self.clients.claim(); })())); // modello non più usato: 31 MB liberati
 const isola = (r) => {
   if (r.status === 0 || r.type === "opaqueredirect") return r;
   const h = new Headers(r.headers);

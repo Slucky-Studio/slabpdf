@@ -28,10 +28,5 @@
   "file": "ppocrv6_tiny_dict.txt",
   "da": "recognition/ppocrv6_tiny_dict.txt",
   "sha256": "2f3717bbd530b681b6db3be35cc485e8a41a932b9558b833986bf0894eb21f2d"
- },
- {
-  "file": "UVDoc_grid.onnx",
-  "da": "correction/UVDoc_grid.onnx",
-  "sha256": "5f7c399b3ecd8c9ba965cfa0a8ec5f5dd6e3ca6deef7b61a47b1b10dea54f168"
  }
 ]

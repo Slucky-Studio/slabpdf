@@ -293,9 +293,11 @@ async function salva(nome) {
     await coda;
     for (const [i, p] of pagine.entries()) { $("#avz").textContent = `Pagina ${i + 1} di ${pagine.length}`; const c = await componi(p), inJpeg = (q) => new Promise((k, no) => c.toBlob((z) => (z ? k(z) : no(new Error("memoria finita"))), "image/jpeg", q));
       if (p.a4 && lunga(c.width, c.height) && c.height > c.width) { const b = await createImageBitmap(c), fogli = await chiedi("img", "a4", [b], [b]); l.push(...fogli); fonti.push(...fogli.map((blob) => ({ blob, giro: 0 }))); }
-      else { l.push(await inJpeg(p.filtro === "orig" || p.filtro === "colore" ? 0.84 : 0.8)); fonti.push({ blob: p.blob, giro: p.giro || 0 }); }
+      else { l.push(await inJpeg(p.filtro === "orig" || p.filtro === "colore" ? 0.84 : 0.8));
+        // una copia vera: se l'immagine viene dalla bozza, Safari non la rilegge più quando la bozza si cancella
+        fonti.push({ blob: new Blob([await p.blob.arrayBuffer()], { type: p.blob.type }), giro: p.giro || 0 }); }
       c.width = c.height = 0; $("#avi").style.width = ((i + 1) / pagine.length) * 100 + "%"; }
-    const blob = await chiedi("pdf", "pdfDaFoto", [l, true]); await archivia(nome, blob, fonti); pagine = []; ora = 0; presa1 = null; await bozza(); conta(); spegni("img"); spegni("scatto"); spegni("dritto"); chiudi(); setTimeout(sfoltisci, 20000);
+    const blob = await chiedi("pdf", "pdfDaFoto", [l, true]); await archivia(nome, blob, fonti); pagine = []; ora = 0; presa1 = null; await bozza(); conta(); spegni("img"); spegni("scatto"); chiudi(); setTimeout(sfoltisci, 20000);
   } catch (e) { chiudi(); nota("Non salvato: " + e.message + ". Le pagine sono ancora qui."); }
 }
 function modoCam(m) {

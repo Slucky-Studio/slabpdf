@@ -40,7 +40,8 @@ async function lavora(l) {
         await libero(); if (!resta()) throw new Error("documento eliminato"); if (l.stop) throw new Error("lettura fermata"); if (l.cede) return "cede";
         const k = prima?.id === d.id && prima.i === i ? prima.k + 1 : 1; if (k > 3 && !l.rifai) throw new Error("la lettura si è interrotta più volte"); mem.set("leggo", { id: d.id, i, k });
         await chiedi("pdf", "ocrViva", [blob]); // se iOS ha chiuso il motore, il documento si riapre
-        const c = await immagine(i, p, fonti?.length === inf.n ? fonti[i] : null); let pezzi = await aFette(c.tela);
+        // se la foto senza filtro non si rilegge più, si legge la pagina del PDF
+        const c = await immagine(i, p, fonti?.length === inf.n ? fonti[i] : null).catch((e) => { if (!fonti) throw e; console.warn("foto da leggere", e); return immagine(i, p, null); }); let pezzi = await aFette(c.tela);
         if (l.modo === "preciso") { tess ||= await tesseract(); const foto = await new Promise((k2, no) => c.tela.toBlob((z) => (z ? k2(z) : no(new Error("memoria finita"))), "image/jpeg", 0.95)), { data } = await tess.recognize(foto, {}, { blocks: true }); pezzi = fondi(pezzi, daTess(data, c.tela.width, c.tela.height), c.tela.height / c.tela.width); }
         c.tela.width = c.tela.height = 0; fatte[i] = ordina(senzaScarti(pezzi)).map((r2) => r2.map(c.sposta)); await AR.salvaVario(chiaveP, { modo: l.modo, rifai: l.rifai, fatte });
       }

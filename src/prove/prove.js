@@ -75,11 +75,6 @@ const PROVE = [
   }],
   ["paddle-tiny", "OCR PaddleOCR, modello piccolo", (p) => paddle("tiny", p)],
   ["paddle-small", "OCR PaddleOCR, modello medio", (p) => paddle("small", p)],
-  ["curva", "Spianare una pagina curva (IA)", async (passo) => {
-    const o = new Operaio(u("workers/paddle.js"), { type: "module" });
-    try { const c = await o.chiedi("caricaRaddrizza", [FILI]); passo("sto spianando la pagina"); const im = await immagini(), s = await im.chiedi("scansiona", [await campione("foto-curva.jpg"), 50, false]); s.bn.close(); const r = await o.chiedi("spiana", [s.colore], [s.colore]);
-      const i = await createImageBitmap(r.blob), d = `${i.width}×${i.height}`; i.close(); return ["ok", `${s1(r.ms)} per pagina (${d}). Motore pronto in ${s1(c.ms)}`]; } finally { o.chiudi(); }
-  }],
   ["word", "Word in PDF", async () => {
     try { const p = await pdf(), t = performance.now(), r = await p.chiedi("daOffice", ["word", await (await fetch("campioni/preventivo.docx")).blob()]), e = await p.chiedi("esamina", [new Uint8Array(await r.blob.arrayBuffer())]); return [controllaWord(e) && e.pagine === 2 ? "ok" : "att", `${s1(performance.now() - t)}, pagine: ${e.pagine} (attese 2)`]; } finally { libera("pdf"); }
   }],
