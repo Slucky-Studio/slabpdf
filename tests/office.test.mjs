@@ -43,3 +43,9 @@ test("formati e riconoscimento dei numeri", () => {
   for (const [v, m, s] of [[1234.5, '#,##0.00 "€"', "1.234,50 €"], [-5, "0;[Red]-0", "-5"], [0.256, "0.0%", "25,6%"], [1.5, "[h]:mm", "36:00"], [46000, "d mmmm yyyy", "9 dicembre 2025"], [0.1 + 0.2, "General", "0,3"], [5, "000", "005"], [0.75, "# ?/?", "3/4"]]) assert.equal(mostra(v, m).s, s);
   for (const [t, v] of [["1.234,56", 1234.56], ["1,234.56", 1234.56], ["(12,00)", -12], ["22%", 0.22], ["2.50", 2.5], ["1.234", 1234]]) assert.equal(valore(t).v, v, t); for (const t of ["00123", "+39 0434 123456", "IT60X", "31/02/2026", "10:30", ""]) assert.equal(valore(t), null, t);
 });
+test("Testo pulito e Markdown: paragrafi uniti, titoli, elenchi, tabelle, senza numeri di pagina", async () => {
+  const { docxInTesto } = await import("../src/lib/docx-testo.js"), linee = [[50, 300, 450, 300], [50, 320, 450, 320], [50, 340, 450, 340], [50, 300, 50, 340], [250, 300, 250, 340], [450, 300, 450, 340]];
+  const pag = (n) => [[50, 110, "Manuale di prova", 22], [50, 120, "Questa frase lunga occupa tutta la riga della pagina e poi si deve veri-"], [50, 134, "fica che continui nella riga seguente senza andare a capo nel testo."], [50, 180, "\\225 Primo punto"], [50, 196, "\\225 Secondo punto"], ...linee, [56, 314, "Voce"], [256, 314, "Prezzo"], [56, 334, "Pane"], [256, 334, "2,50"], [280, 815, `Pagina ${n}`]];
+  const r = docxInTesto(pdfInWord(mupdf, crea(pag(1), pag(2))).by);
+  assert.match(r.md, /^## Manuale di prova/); assert.match(r.testo, /verifica che continui/); assert.match(r.md, /- Primo punto\n- Secondo punto/); assert.match(r.md, /\| Voce \| Prezzo \|\n\| --- \| --- \|\n\| Pane \| 2,50 \|/); assert.match(r.testo, /Pane\t2,50/); assert.doesNotMatch(r.testo, /Pagina \d/);
+});

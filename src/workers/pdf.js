@@ -95,6 +95,11 @@ servi({
   /** Pagine che sono solo immagine: prima di convertirle va letto il testo. */
   async senzaTesto(blob, pw) { const d = apri(mupdf, await byte(blob), pw), l = []; for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); if (testoPagina(p).replace(/\s/g, "").length < 3) { let foto = false; p.toStructuredText("preserve-images").walk({ onImageBlock() { foto = true; } }); if (foto) l.push(i); } p.destroy(); } d.destroy(); return l; },
   /** Da PDF a .docx o .xlsx. I moduli si caricano solo quando servono. */
+  /** Testo pulito e Markdown, dalla stessa analisi di «PDF in Word». */
+  async testoPulito(blob, pw) {
+    const d = apri(mupdf, await byte(blob), pw), r = (await import("../lib/pdf-word.js")).pdfInWord(mupdf, d); d.destroy();
+    return (await import("../lib/docx-testo.js")).docxInTesto(r.by);
+  },
   async inOffice(tipo, blob, pw) {
     const d = apri(mupdf, await byte(blob), pw), r = tipo === "word" ? (await import("../lib/pdf-word.js")).pdfInWord(mupdf, d) : (await import("../lib/pdf-excel.js")).pdfInExcel(mupdf, d); d.destroy(); const { by, ...resto } = r;
     return { ...resto, blob: new Blob([by], { type: "application/vnd.openxmlformats-officedocument." + (tipo === "word" ? "wordprocessingml.document" : "spreadsheetml.sheet") }) };

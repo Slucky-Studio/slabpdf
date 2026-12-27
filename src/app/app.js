@@ -127,7 +127,7 @@ function foglioTesto(d) {
   apri("Testo", '<div id="ft"></div><button class="lastra grande" id="rileggi"></button>', () => {
     const dis = () => { if (!$("#ft")) return; const r = OCR.testoDoc(d), l = OCR.inCorso(d), t = A.testoIntero(r), b = $("#rileggi"); b.textContent = !r || r.m === "errore" || !t ? "Leggi il testo adesso" : "Rileggi con più precisione"; b.hidden = !!l || r?.m === "pdf" || (r?.m === "preciso" && !!t);
       if (l) { $("#ft").innerHTML = `<div class="lastra campo"><b style="margin:0" id="ftl"><span class="attesa"></span>Leggo la pagina ${l.i + 1} di ${l.n}</b></div>`; return setTimeout(dis, 400); }
-      if (t) mostraTesto($("#ft"), d, t, r.m === "preciso" ? "Lettura precisa" : r.solo ? "Il PDF è firmato o ha limiti di modifica: il testo resta solo nell'app" : ""); else $("#ft").innerHTML = `<p class="nota2">${r?.m === "errore" ? "La lettura non è riuscita: " + esc(r.e || "errore") + "." : r ? "In queste pagine non ho trovato testo." : "Il testo non è ancora stato letto."}</p>`; };
+      if (t) mostraTesto($("#ft"), d, t, r.m === "preciso" ? "Lettura precisa" : r.solo ? "Il PDF è firmato o ha limiti di modifica: il testo resta solo nell'app" : "", !r.solo); else $("#ft").innerHTML = `<p class="nota2">${r?.m === "errore" ? "La lettura non è riuscita: " + esc(r.e || "errore") + "." : r ? "In queste pagine non ho trovato testo." : "Il testo non è ancora stato letto."}</p>`; };
     $("#rileggi").onclick = () => { const r = OCR.testoDoc(d); OCR.leggi(d, r && r.m !== "errore" ? "preciso" : "leggero").catch((e) => nota("Lettura non riuscita: " + e.message)); dis(); }; dis();
   });
 }

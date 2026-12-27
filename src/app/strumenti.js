@@ -151,7 +151,7 @@ export function strumento(nome, parti) {
       if (nome === "Riconosci testo") {
         if (!sc[0]) throw new Error("Scegli un documento"); if (!sc[0].p) throw new Error("Il documento è protetto: togli prima la password con Sblocca");
         const r = await A.leggiTesto(sc[0], o.modo === "Precisa" ? "preciso" : "leggero", (l) => { const z = $("#lav"); if (z) z.innerHTML = `<span class="attesa"></span>Leggo la pagina ${l.i + 1} di ${l.n}`; }), t2 = A.testoIntero(r); if (!t2) throw new Error("Non ho trovato testo in queste pagine");
-        mostraTesto(es, sc[0], t2, r.solo ? "Il PDF è firmato o ha limiti di modifica: il testo resta solo nell'app" : "Il testo ora è dentro il documento");
+        mostraTesto(es, sc[0], t2, r.solo ? "Il PDF è firmato o ha limiti di modifica: il testo resta solo nell'app" : "Il testo ora è dentro il documento", !r.solo);
       } else if (nome === "Word in PDF" || nome === "Excel in PDF") {
         const r = await chiedi("pdf", "daOffice", [nome === "Word in PDF" ? "word" : "excel", uff]); fatto([await A.aggiungiPdf(uff.name.replace(/\.[a-z]+$/i, "") || "Documento", r.blob)], r.avvisi.join(". "));
       } else if (nome === "PDF in Word" || nome === "PDF in Excel") {
@@ -173,7 +173,7 @@ export function strumento(nome, parti) {
         const file = []; let firmato = false; for (const d of sc) { const blob = await leggiFile(d.id), x = await conPw(d, (pw) => chiedi("pdf", "info", [blob, pw])); if (!x) { es.innerHTML = ""; return; } firmato ||= x.firmato; file.push({ blob, pw: pwNote.get(d.id) }); }
         if (nome === "Sblocca" && !file[0].pw) throw new Error("Questo PDF non ha una password");
         const r = await chiedi("pdf", "strumento", [nome, file, o]);
-        if (r.testo) mostraTesto(es, sc[0], r.testo);
+        if (r.testo) mostraTesto(es, sc[0], r.testo, "", true);
         else {
           const n = [], base = multi ? sc[0].n + " e altri" : sc[0].n; for (const [i, f] of r.file.entries()) { const d = await A.aggiungiPdf(`${base} (${t.r.toLowerCase()}${r.file.length > 1 ? " " + (i + 1) : ""})`, f.blob, { pw: nome === "Password" ? o.pw : nome === "Sblocca" ? undefined : file[0].pw, c: sc[0].c }); n.push(d); }
           fatto(n, [r.info || (nome === "Comprimi" ? (n[0].size < sc[0].size * 0.97 ? `Da ${peso(sc[0].size)} a ${peso(n[0].size)}` : "Questo file era già leggero: non si riduce di più") : ""), firmato ? AVVISO_FIRMA : ""].filter(Boolean).join(". "));
@@ -203,12 +203,23 @@ export function strumento(nome, parti) {
   }
   dis();
 }
-/** Testo con Copia e Condividi, come .txt o .md. */
-export function mostraTesto(es, d, testo, info = "") {
-  es.innerHTML = `<div class="lastra campo"><b>Testo</b>${info ? `<p class="nota2" style="margin:0 0 10px">${info}.</p>` : ""}<div class="letto"></div><button class="pieno grande" id="cpt">Copia tutto</button><div class="due pari" style="margin-top:12px"><button class="lastra" id="cdt">File .txt</button><button class="lastra" id="cdm">File .md</button></div></div>`; es.querySelector(".letto").textContent = testo;
-  $("#cpt").onclick = async () => { try { await navigator.clipboard.writeText(testo); nota("Copiato"); } catch { nota("Copia non riuscita: usa File .txt"); } };
-  $("#cdt").onclick = () => condividi([new File([testo], nomeFile(d.n) + ".txt", { type: "text/plain" })]);
-  $("#cdm").onclick = () => condividi([new File([`# ${d.n}\n\n` + testo.replace(/^(Pagina \d+)$/gm, "## $1")], nomeFile(d.n) + ".md", { type: "text/markdown" })]);
+/** Testo con Copia e Condividi, come .txt o .md. Con `pulito` il testo di un documento arriva anche in paragrafi,
+    senza intestazioni ripetute, con titoli, elenchi e tabelle: si può sempre tornare a quello riga per riga. */
+export function mostraTesto(es, d, testo, info = "", pulito = false) {
+  es.innerHTML = `<div class="lastra campo"><b>Testo</b>${info ? `<p class="nota2" style="margin:0 0 10px">${info}.</p>` : ""}<div class="segm" id="come" hidden style="margin-bottom:10px"><button data-m="pulito" aria-pressed="true">Pulito</button><button data-m="righe" aria-pressed="false">Riga per riga</button></div><div class="letto"></div><button class="pieno grande" id="cpt">Copia tutto</button><div class="due pari" style="margin-top:12px"><button class="lastra" id="cdt">File .txt</button><button class="lastra" id="cdm">File .md</button></div></div>`;
+  const q = (s) => es.querySelector(s), righe = { testo, md: testo.replace(/^(Pagina \d+)$/gm, "## $1") }; let buono = null, scelto = righe;
+  const usa = (v) => { scelto = v; q(".letto").textContent = v.testo; }; usa(righe);
+  q("#cpt").onclick = async () => { try { await navigator.clipboard.writeText(scelto.testo); nota("Copiato"); } catch { nota("Copia non riuscita: usa File .txt"); } };
+  q("#cdt").onclick = () => condividi([new File([scelto.testo], nomeFile(d.n) + ".txt", { type: "text/plain" })]);
+  q("#cdm").onclick = () => condividi([new File([`# ${d.n}\n\n${scelto.md}`], nomeFile(d.n) + ".md", { type: "text/markdown" })]);
+  q("#come").onclick = (e) => { const b = e.target.closest("[data-m]"); if (!b) return; es.querySelectorAll("#come button").forEach((z) => z.setAttribute("aria-pressed", z === b)); usa(b.dataset.m === "pulito" ? buono : righe); };
+  if (!pulito) return;
+  const lettere = (t) => t.replace(/^Pagina \d+$/gm, "").replace(/[^\p{L}\p{N}]/gu, "").length;
+  (async () => {
+    const r = await chiedi("pdf", "testoPulito", [await leggiFile(d.id), pwNote.get(d.id)]);
+    // se manca molto testo (letture rimaste solo nell'app, pagine particolari) resta quello riga per riga
+    if (!q("#come") || lettere(r.testo) < lettere(testo) * 0.7) return; buono = r; q("#come").hidden = false; usa(q('#come [data-m="pulito"]').getAttribute("aria-pressed") === "true" ? r : righe);
+  })().catch((e) => console.warn("testo pulito", e));
 }
 /** Firma su un PDF salvato: nasce una copia firmata, l'originale resta. */
 export async function firmaPdf(d, da = 0, poi) {
