@@ -1,8 +1,9 @@
+import { FONT, senza } from "./caratteri.js";
 // Scrive un PDF nuovo con caratteri incorporati. Misure in punti, y dall'alto verso il basso.
 /** File dei caratteri: Carlito ha le misure di Calibri, Caladea quelle di Cambria. Arial, Times e Courier sono già dentro MuPDF. */
 export const CARATTERI = ["Carlito-R", "Carlito-B", "Carlito-I", "Carlito-BI", "Caladea-R", "Caladea-B", "Caladea-I", "Caladea-BI"];
 const DENTRO = { Helvetica: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"], Times: ["Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"], Courier: ["Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"] };
-const FORMA = { Carlito: [0.952, 0.269], Caladea: [0.95, 0.222], Helvetica: [0.922, 0.228], Times: [0.912, 0.237], Courier: [0.833, 0.3], Montserrat: [0.968, 0.251], Lora: [1.006, 0.274], Caveat: [0.96, 0.3] }; // sopra e sotto la base, compreso lo spazio fra le righe di Word
+const FORMA = { Carlito: [0.952, 0.269], Caladea: [0.95, 0.222], Helvetica: [0.922, 0.228], Times: [0.912, 0.237], Courier: [0.833, 0.3] }; // sopra e sotto la base, compreso lo spazio fra le righe di Word
 export function famiglia(nome = "") {
   const n = nome.toLowerCase();
   if (/courier|consol|mono|menlo|cascadia/.test(n)) return "Courier";
@@ -17,7 +18,7 @@ export function penna(mupdf, file) {
   let assenti = 0;
   const carattere = (fam, b, i) => {
     const k = fam + (b ? "B" : "") + (i ? "I" : ""); let c = car.get(k); if (c) return c;
-    let fo; if (DENTRO[fam]) fo = new mupdf.Font(DENTRO[fam][(b ? 1 : 0) + (i ? 2 : 0)]); else if (fam === "Simboli") fo = new mupdf.Font("Symbol"); else if (fam === "Segni") fo = new mupdf.Font("ZapfDingbats"); else { const by = file[`${fam}-${(b ? "B" : "") + (i ? "I" : "") || "R"}`]; if (!by) return carattere("Helvetica", b, i); fo = new mupdf.Font(fam, by); }
+    let fo; if (DENTRO[fam]) fo = new mupdf.Font(DENTRO[fam][(b ? 1 : 0) + (i ? 2 : 0)]); else if (fam === "Simboli") fo = new mupdf.Font("Symbol"); else if (fam === "Segni") fo = new mupdf.Font("ZapfDingbats"); else { const by = file[`${senza(fam)}-${(b ? "B" : "") + (i ? "I" : "") || "R"}`]; if (!by) return carattere("Helvetica", b, i); fo = new mupdf.Font(fam, by); }
     const vuoto = fo.encodeCharacter(32), gl = new Map();
     c = { nome: "F" + car.size, fo, rif: null, glifo(ch) { let g = gl.get(ch); if (g === undefined) { const id = fo.encodeCharacter(ch.codePointAt(0)); gl.set(ch, (g = !id || (id === vuoto && ch !== " " && ch !== "\u00a0") ? null : { id: id.toString(16).padStart(4, "0"), w: fo.advanceGlyph(id, 0) })); } return g; } };
     car.set(k, c); return c;
@@ -39,7 +40,7 @@ export function penna(mupdf, file) {
   const K = {
     d, largo, get assenti() { return assenti; }, get pagine() { return pagine.length; },
     /** sopra e sotto la base */
-    forma: (st) => FORMA[st.fam].map((x) => x * st.c),
+    forma: (st) => (FORMA[st.fam] || [FONT[st.fam]?.su || 0.92, FONT[st.fam]?.giu || 0.25]).map((x) => x * st.c),
     pagina(w, h) { const g = { w, h, s: [], link: [] }; pagine.push(g); return g; },
     testo(g, s, x, y, st) {
       const l = tratti(s, st); if (!l.length) return; let q = x; const Y = n2(g.h - y + (st.su || 0));

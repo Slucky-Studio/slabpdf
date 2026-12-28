@@ -309,3 +309,14 @@ textarea.scrivi.alta{height:auto;padding:12px 14px;resize:none;font:inherit;font
 .nfoglio.fuori{position:fixed;left:-9999px;top:0;width:360px}
 #nsopz{flex:none;display:flex;flex-direction:column;gap:6px;touch-action:manipulation}#nsopz *{touch-action:manipulation}#nsopz .fo2{touch-action:pan-x}#nsopz svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .verde.lastra{background:linear-gradient(150deg,#d7f0e1,#c2e8d2)!important}:root[data-modo=scuro] .verde.lastra{background:linear-gradient(150deg,#1f4a37,#1b3d31)!important}
+
+/* lista dei caratteri: verticale, sta sopra la tastiera */
+.flista{width:100%;max-height:min(264px,calc((100dvh - var(--tast,0px)) * .34));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:16px;background:var(--carta);box-shadow:inset 1px 1px 1px var(--hi),2px 3px 4px -2px rgba(var(--omb),.45);padding:0 6px 6px}
+.flista h3{position:sticky;top:0;z-index:1;margin:0 -6px;padding:8px 14px 4px;background:var(--carta);font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.flista .fr{display:flex;gap:4px}
+.flista button,.flista label{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0 10px;border-radius:11px;text-align:left;font-size:19px}
+.flista button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flista small{flex:none;font:12px/1.2 -apple-system,system-ui,sans-serif;color:var(--dim)}
+.flista [aria-pressed=true],.flista [aria-pressed=true] small{background:var(--sel);color:var(--sel2)}
+.flista .ftogli{flex:none;width:44px;justify-content:center;color:var(--dim)}
+.flista label{justify-content:center;margin-top:6px;font-size:15px;font-weight:650;border:1.5px dashed rgba(var(--rig),.45)}

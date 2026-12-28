@@ -1,4 +1,4 @@
-import { fileDi } from "../lib/caratteri.js";
+import { fileDi, quattro, senza, miei, registra } from "../lib/caratteri.js"; import * as AR from "../app/archivio.js";
 import { servi } from "../lib/rpc.js";
 import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn, haFirme } from "../lib/pdf-strumenti.js";
 import { leggiSegni, togliSegni, applicaSegni, parole, cercaSegreti, testoNormale, oscura } from "../lib/pdf-segni.js";
@@ -22,9 +22,12 @@ let letto; // documento aperto nel lettore
 let daLeggere; // documento aperto dalla lettura del testo, separato dal lettore
 let conf; // i due documenti messi a confronto
 const presi = new Map();
-async function prendiCaratteri(nomi) { const f = {}; for (const n of nomi) { if (!presi.has(n)) { const r = await fetch(new URL(`../vendor/office/${n}.ttf`, self.location.href)).catch(() => null); if (!r?.ok) throw new Error("Mancano i caratteri: serve la rete la prima volta"); presi.set(n, new Uint8Array(await r.arrayBuffer())); } f[n] = presi.get(n); } return f; }
+async function prendiCaratteri(nomi) { const f = {}; for (const n of nomi) { if (miei.has(n)) { f[n] = miei.get(n); continue; } if (!presi.has(n)) { const r = await fetch(new URL(`../vendor/office/${n}.ttf`, self.location.href)).catch(() => null); if (!r?.ok) throw new Error("Mancano i caratteri: serve la rete la prima volta"); presi.set(n, new Uint8Array(await r.arrayBuffer())); } f[n] = presi.get(n); } return f; }
 /** I file dei caratteri usati dai testi annotati. */
-const caratteri = (l) => prendiCaratteri(new Set(l.filter((o) => o.t === "testo").map(fileDi).filter(Boolean)));
+const caratteri = async (l) => { const testi = l.filter((o) => o.t === "testo"); if (testi.length) await importati(); return prendiCaratteri(new Set(testi.map(fileDi).filter(Boolean))); };
+let archivio;
+/** I caratteri importati stanno nell'archivio: si rileggono solo quelli non ancora visti. */
+async function importati() { await (archivio ||= AR.apriArchivio()); for (const k of await AR.chiaviVarie("ff:")) { const r = await AR.leggiVario(k); if (r) registra(r); } }
 let segnato; // documento aperto per annotare o oscurare: in memoria senza annotazioni, che le disegna la pagina
 const immagineDi = async (d, i, largo, extra = true) => {
   const p = d.loadPage(i), b = p.getBounds(), w0 = b[2] - b[0], h0 = b[3] - b[1], k = (h0 > w0 * 1.7 ? Math.min(largo, Math.sqrt((13e6 * w0) / h0)) : largo) / w0, x = p.toPixmap(mupdf.Matrix.scale(k, k), mupdf.ColorSpace.DeviceRGB, false, extra);
@@ -42,6 +45,8 @@ const inJpeg = async (px, lato, q) => {
 const byte = async (b) => new Uint8Array(await b.arrayBuffer());
 const senzaSegni = (d) => { for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); togliSegni(p); p.destroy(); } return d; };
 servi({
+  /** Il motore dei PDF sa leggere questo carattere? */
+  async provaFont(by) { new mupdf.Font("prova", by).destroy?.(); return true; },
   async info(blob, pw) { const d = apri(mupdf, await byte(blob), pw), r = { firmato: haFirme(d), pagine: d.countPages(), copertina: await jpeg(await immagineDi(d, 0, 180), 0.8), titolo: d.getMetaData("info:Title") || "", autore: d.getMetaData("info:Author") || "" }; d.destroy(); return r; },
   async leggi(blob, pw) { letto?.destroy(); letto = null; letto = apri(mupdf, await byte(blob), pw); const m = []; for (let i = 0; i < letto.countPages(); i++) { const p = letto.loadPage(i), b = p.getBounds(); m.push([b[2] - b[0], b[3] - b[1]]); p.destroy(); } return m; },
   async pagina(i, largo) { if (!letto) throw new Error("chiuso"); const b = await createImageBitmap(await immagineDi(letto, i, largo)); return { b, __trasferisci: [b] }; },
@@ -110,8 +115,10 @@ servi({
     const by = await byte(blob), r = tipo === "word" ? (await import("../lib/word-pdf.js")).wordInPdf(mupdf, by, f) : (await import("../lib/excel-pdf.js")).excelInPdf(mupdf, by, f), c = apri(mupdf, r.by.slice()), n = c.countPages(); c.destroy(); if (n !== r.pagine) throw new Error("il PDF creato non torna"); const { by: b2, ...resto } = r; return { ...resto, blob: new Blob([b2], { type: "application/pdf" }) };
   },
   async daNuovo(righe, titolo) {
-    const { FILE } = await import("../lib/caratteri.js"), { nuovoInPdf } = await import("../lib/nuovo.js"), usati = new Set(["Carlito", ...righe.flatMap((x) => x.r.map((z) => z.f))]);
-    const f = await prendiCaratteri(FILE.filter((n) => usati.has(n.split("-")[0]))); if (f["Caveat-R"]) { f["Caveat-I"] = f["Caveat-R"]; f["Caveat-BI"] = f["Caveat-B"]; }
+    await importati();
+    const { nuovoInPdf } = await import("../lib/nuovo.js"), usati = [...new Set(["Carlito", ...righe.flatMap((x) => x.r.map((z) => z.f))])].filter(quattro);
+    const f = await prendiCaratteri(new Set(usati.flatMap(quattro)));
+    for (const n of usati) quattro(n).forEach((file, q) => (f[`${senza(n)}-${["R", "B", "I", "BI"][q]}`] = f[file]));
     const r = nuovoInPdf(mupdf, righe, f, titolo), c = apri(mupdf, r.by.slice()), n = c.countPages(); c.destroy(); if (n !== r.pagine) throw new Error("il PDF creato non torna"); return { pagine: n, blob: new Blob([r.by], { type: "application/pdf" }) };
   },
   async pdfDaFoto(lista, a4) {

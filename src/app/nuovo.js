@@ -1,7 +1,7 @@
 // Scrivere un documento nuovo: diventa un PDF, resta modificabile e si esporta anche in .md.
 import { $, $$, ui, u, esc, nota, mem, condividi, nomeFile, apri, chiudi, centraIn } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js"; import * as OCR from "./ocr.js";
-import { tinte, legaTinte, VIVI } from "./segna.js"; import { FONT } from "../lib/caratteri.js"; import { CORPO, inMarkdown } from "../lib/nuovo.js";
+import { tinte, legaTinte, VIVI } from "./segna.js"; import { FONT } from "../lib/caratteri.js"; import * as F from "./font.js"; import { CORPO, inMarkdown } from "../lib/nuovo.js";
 const CORPI = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 30, 36, 48], PX = 4 / 3, BLOCCHI = /^(DIV|P|H1|H2|UL|OL|LI|BLOCKQUOTE)$/;
 const AMMESSI = /^(DIV|P|H1|H2|UL|OL|LI|BR|SPAN|FONT|B|I|U|STRONG|EM|BLOCKQUOTE)$/, ATTR = /^(style|face|color|size|align)$/;
 let A, doc = null, scelta = null, riga = "colori", misura = 0, orologio, fila = Promise.resolve();
@@ -60,9 +60,10 @@ function barra() {
   const e = stato(), o = $("#nsopz"), b = (k, t, on, nome) => `<button data-nf="${k}" aria-pressed="${!!on}" aria-label="${nome}">${t}</button>`;
   const nuovo = JSON.stringify([e, riga]); if (nuovo === segno && o.firstChild) return; if (o.contains(document.activeElement) && document.activeElement.type === "color") return; segno = nuovo;
   o.innerHTML = `<div class="fo">${b("h", TITOLI[e.h][0], e.h !== "p", "Testo, titolo o sottotitolo").replace("<button", '<button class="fnome"')}${b("ul", '<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>', e.ul, "Elenco puntato")}${b("ol", '<svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 4.500h1.500v4M4 15h2.500L4 19h2.500"/></svg>', e.ol, "Elenco numerato")}${b("a", `<svg viewBox="0 0 24 24"><path d="${ALL[e.al][0]}"/></svg>`, false, ALL[e.al][1])}</div>`
-    + `<div class="fo"><button data-nf="font" class="fnome" aria-pressed="${riga === "font"}" style='font-family:${FONT[e.f].css}'>${e.f}</button><div class="fcorpo"><button data-nf="meno" aria-label="Più piccolo">−</button><button data-nf="corpi" aria-pressed="${riga === "corpi"}" aria-label="Grandezza">${e.c}</button><button data-nf="piu" aria-label="Più grande">+</button></div>${b("b", "<b>G</b>", e.b, "Grassetto")}${b("i", "<i>C</i>", e.i, "Corsivo")}${b("u", "<u>S</u>", e.u, "Sottolineato")}</div>`
-    + `<div class="fo2">${riga === "font" ? Object.entries(FONT).map(([n, f]) => `<button data-nfont="${n}" aria-pressed="${n === e.f}" style='font-family:${f.css}'>${n}</button>`).join("") : riga === "corpi" ? CORPI.map((c) => `<button data-ncorpo="${c}" aria-pressed="${c === e.c}">${c}</button>`).join("") : tinte(VIVI, e.col)}</div>`;
+    + `<div class="fo"><button data-nf="font" class="fnome" aria-pressed="${riga === "font"}" style='font-family:${FONT[e.f].css}'>${e.f}</button><div class="fcorpo"><button data-nf="meno" aria-label="Più piccolo">−</button><button data-nf="corpi" aria-pressed="${riga === "corpi"}" aria-label="Grandezza">${e.c}</button><button data-nf="piu" aria-label="Più grande">+</button></div>${FONT[e.f].piatto ? "" : b("b", "<b>G</b>", e.b, "Grassetto")}${FONT[e.f].dritto ? "" : b("i", "<i>C</i>", e.i, "Corsivo")}${b("u", "<u>S</u>", e.u, "Sottolineato")}</div>`
+    + (riga === "font" ? F.lista("data-nfont", e.f) : `<div class="fo2">${riga === "corpi" ? CORPI.map((c) => `<button data-ncorpo="${c}" aria-pressed="${c === e.c}">${c}</button>`).join("") : tinte(VIVI, e.col)}</div>`);
   centraIn(o.querySelector(".fo2"), o.querySelector(".fo2 [aria-pressed=true]"));
+  F.legaLista(o, () => { segno = ""; barra(); });
   const grandezza = (c) => { misura = Math.max(6, Math.min(96, c)); riprendiCursore(); document.execCommand("styleWithCSS", false, false); if (document.queryCommandValue("fontSize") === "7") document.execCommand("fontSize", false, "3"); document.execCommand("fontSize", false, "7"); aggiusta(); cambiato(); segno = ""; barra(); const x = $('[data-nf="corpi"]'); if (x) x.textContent = misura; };
   o.querySelectorAll("[data-nf]").forEach((x) => (x.onclick = () => {
     const k = x.dataset.nf; if (k === "font" || k === "corpi") { riga = riga === k ? "colori" : k; return barra(); }
@@ -70,7 +71,7 @@ function barra() {
     if (k === "h") return esegui("formatBlock", TITOLI[e.h][1]);
     esegui({ b: "bold", i: "italic", u: "underline", ul: "insertUnorderedList", ol: "insertOrderedList", a: ALL[e.al][2] }[k]);
   }));
-  o.querySelectorAll("[data-nfont]").forEach((x) => (x.onclick = () => esegui("fontName", FONT[x.dataset.nfont].css)));
+  o.querySelectorAll("[data-nfont]").forEach((x) => (x.onclick = () => { riga = "colori"; esegui("fontName", FONT[x.dataset.nfont].css); segno = ""; barra(); }));
   o.querySelectorAll("[data-ncorpo]").forEach((x) => (x.onclick = () => grandezza(+x.dataset.ncorpo)));
   legaTinte(o, VIVI, (c) => { riprendiCursore(); document.execCommand("styleWithCSS", false, false); document.execCommand("foreColor", false, "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")); cambiato(); });
 }
@@ -109,8 +110,6 @@ export async function esportaMd(d) {
 }
 export function legaNuovo(app) {
   A = app; const f = foglio(); tieniTastiera($("#nsopz"));
-  // gli stessi caratteri del PDF anche a schermo: si scaricano solo se usati
-  for (const [n, x] of Object.entries(FONT)) (x.file || []).forEach((s, q) => { if (x.dritto && q > 1) return; document.fonts.add(new FontFace(n, `url(${new URL(`vendor/office/${n}-${s}.ttf`, document.baseURI).href})`, { weight: q % 2 ? "700" : "400", style: q > 1 ? "italic" : "normal" })); });
   f.addEventListener("input", () => { sporco = true; aggiusta(); cambiato(); });
   // si incolla solo il testo: colori e caratteri di altri siti non entrano nel documento
   f.addEventListener("paste", (e) => { e.preventDefault(); const t = e.clipboardData?.getData("text/plain"); if (t) document.execCommand("insertText", false, t.replace(/\r\n?/g, "\n")); });

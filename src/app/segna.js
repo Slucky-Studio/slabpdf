@@ -1,7 +1,7 @@
 // Schermata per annotare e per oscurare: la stessa pagina, con attrezzi diversi.
 import { $, $$, ui, u, esc, nota, apri, chiudi, mem, centraIn } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js";
-import { seleziona } from "../lib/pdf-segni.js"; import { FONT, INTERLINEA, base, fileDi, righe } from "../lib/caratteri.js"; import { piatto } from "../lib/lettura.js";
+import { seleziona } from "../lib/pdf-segni.js"; import { FONT, INTERLINEA, base, fileDi, righe } from "../lib/caratteri.js"; import * as F from "./font.js"; import { piatto } from "../lib/lettura.js";
 let A; export const collegaSegna = (app) => (A = app);
 
 const ATTREZZI = {
@@ -168,12 +168,11 @@ function ingrandisci(p) {
 /* ---- testo: si scrive direttamente sulla pagina ---- */
 const CORPI = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72, 96];
 const stileCss = (o) => `font-family:${(FONT[o.f] || FONT.Arial).css};font-weight:${o.b ? 700 : 400};font-style:${o.i ? "italic" : "normal"};text-decoration:${o.u ? "underline" : "none"}`;
-const caricati = new Map();
-/** I caratteri dell'anteprima sono gli stessi file che finiranno nel PDF. */
+const caricati = new Set();
+/** I caratteri dell'anteprima sono gli stessi file che finiranno nel PDF: quando arrivano si ridisegna. */
 function carica(o) {
-  const n = fileDi(o); if (!n) return null; if (caricati.has(n)) return caricati.get(n);
-  const f = new FontFace(o.f, `url(${new URL(`vendor/office/${n}.ttf`, document.baseURI).href})`, { weight: o.b ? "700" : "400", style: n.endsWith("I") ? "italic" : "normal" });
-  const p = f.load().then(() => { document.fonts.add(f); if (S) { disegna(); if (E) crescere(); } }).catch(() => { caricati.delete(n); }); caricati.set(n, p); return p;
+  if (!fileDi(o)) return; const k = `${o.i ? "italic " : ""}${o.b ? 700 : 400} 16px "${o.f}"`; if (caricati.has(k)) return; caricati.add(k);
+  document.fonts.load(k).then(() => { if (S) { disegna(); if (E) crescere(); } }).catch(() => caricati.delete(k));
 }
 /** Va a capo da solo, così la scritta nel PDF ha le stesse righe che si vedono qui. */
 function impagina(txt, o, max) {
@@ -213,18 +212,18 @@ function inquadra(k) {
 /** Barra del formato, sopra la tastiera: i tocchi non tolgono il cursore dal testo. */
 function formato() {
   const { st } = E, o = $("#sopz"), b = (k, t, on, nome) => `<button data-fo="${k}" aria-pressed="${!!on}" aria-label="${nome}">${t}</button>`, ALL = { s: ["M4 6h16M4 12h10M4 18h13", "A sinistra"], c: ["M4 6h16M7 12h10M5.500 18h13", "Al centro"], d: ["M4 6h16M10 12h10M7 18h13", "A destra"] };
-  o.innerHTML = `<div class="fo"><button data-fo="font" class="fnome" aria-pressed="${E.riga === "font"}" style='font-family:${(FONT[st.f] || FONT.Arial).css}'>${st.f}</button><div class="fcorpo"><button data-fo="meno" aria-label="Più piccolo">−</button><button data-fo="corpi" aria-pressed="${E.riga === "corpi"}" aria-label="Grandezza">${st.corpo}</button><button data-fo="piu" aria-label="Più grande">+</button></div>${b("b", "<b>G</b>", st.b, "Grassetto")}${FONT[st.f]?.dritto ? "" : b("i", "<i>C</i>", st.i, "Corsivo")}${b("u", "<u>S</u>", st.u, "Sottolineato")}${b("a", `<svg viewBox="0 0 24 24"><path d="${ALL[st.a][0]}"/></svg>`, false, ALL[st.a][1])}</div>`
-    + `<div class="fo2">${E.riga === "font" ? Object.entries(FONT).map(([n, f]) => `<button data-font="${n}" aria-pressed="${n === st.f}" style='font-family:${f.css}'>${n}</button>`).join("") : E.riga === "corpi" ? CORPI.map((c) => `<button data-corpo="${c}" aria-pressed="${c === st.corpo}">${c}</button>`).join("") : tinte(VIVI, st.c)}</div>`;
-  if (E.riga === "font") for (const n of Object.keys(FONT)) carica({ f: n });
+  o.innerHTML = `<div class="fo"><button data-fo="font" class="fnome" aria-pressed="${E.riga === "font"}" style='font-family:${(FONT[st.f] || FONT.Arial).css}'>${st.f}</button><div class="fcorpo"><button data-fo="meno" aria-label="Più piccolo">−</button><button data-fo="corpi" aria-pressed="${E.riga === "corpi"}" aria-label="Grandezza">${st.corpo}</button><button data-fo="piu" aria-label="Più grande">+</button></div>${FONT[st.f]?.piatto ? "" : b("b", "<b>G</b>", st.b, "Grassetto")}${FONT[st.f]?.dritto ? "" : b("i", "<i>C</i>", st.i, "Corsivo")}${b("u", "<u>S</u>", st.u, "Sottolineato")}${b("a", `<svg viewBox="0 0 24 24"><path d="${ALL[st.a][0]}"/></svg>`, false, ALL[st.a][1])}</div>`
+    + (E.riga === "font" ? F.lista("data-font", st.f) : `<div class="fo2">${E.riga === "corpi" ? CORPI.map((c) => `<button data-corpo="${c}" aria-pressed="${c === st.corpo}">${c}</button>`).join("") : tinte(VIVI, st.c)}</div>`);
+  F.legaLista(o, () => { if (!E) return; if (!FONT[E.st.f]) E.st.f = "Arial"; formato(); crescere(); });
   centraIn(o.querySelector(".fo2"), o.querySelector(".fo2 [aria-pressed=true]"));
   const cambiato = () => { mem.set("stile", E.st); formato(); crescere(); };
   const soloNumero = () => { mem.set("stile", st); o.querySelector('[data-fo="corpi"]').textContent = st.corpo; o.querySelectorAll("[data-corpo]").forEach((x) => x.setAttribute("aria-pressed", +x.dataset.corpo === st.corpo)); crescere(); };
   o.querySelectorAll("button").forEach((x) => (x.onpointerdown = (e) => e.preventDefault()));
   o.querySelectorAll("[data-fo]").forEach((x) => (x.onclick = () => {
-    const k = x.dataset.fo; if (k === "font" || k === "corpi") { E.riga = E.riga === k ? "colori" : k; return formato(); }
+    const k = x.dataset.fo; if (k === "font" || k === "corpi") { E.riga = E.riga === k ? "colori" : k; formato(); return crescere(); }
     if (k === "meno" || k === "piu") { st.corpo = Math.max(4, Math.min(200, st.corpo + (k === "piu" ? 1 : -1))); return soloNumero(); } if (k === "a") st.a = { s: "c", c: "d", d: "s" }[st.a]; else st[k] = !st[k]; cambiato();
   }));
-  o.querySelectorAll("[data-font]").forEach((x) => (x.onclick = () => { st.f = x.dataset.font; if (FONT[st.f].dritto) st.i = false; cambiato(); }));
+  o.querySelectorAll("[data-font]").forEach((x) => (x.onclick = () => { st.f = x.dataset.font; if (FONT[st.f].dritto) st.i = false; if (FONT[st.f].piatto) st.b = false; E.riga = "colori"; cambiato(); }));
   o.querySelectorAll("[data-corpo]").forEach((x) => (x.onclick = () => { st.corpo = +x.dataset.corpo; cambiato(); }));
   legaTinte(o, VIVI, (c, vivo) => { st.c = c; if (vivo) { mem.set("stile", st); crescere(); } else cambiato(); });
 }

@@ -1,22 +1,74 @@
 // Caratteri per scrivere sui PDF: gli stessi nell'anteprima (CSS) e nel file (incorporati). Misure in frazioni del corpo.
 // `su` e `giu`: quanto il carattere sale e scende rispetto alla base; servono a mettere le righe dove le mette il browser.
+const T4 = ["R", "B", "I", "BI"], RB = ["R", "B", "R", "B"], R1 = ["R", "R", "R", "R"]; // stili che il carattere ha davvero
+/** `g`: gruppo nella lista; `come`: il carattere di Pages a cui somiglia. */
+const lib = (g, nome, su, giu, file, come, coda = "sans-serif") => ({ g, css: `${nome.includes(" ") ? `"${nome}"` : nome}, ${coda}`, su, giu, file, come, ...(file[2] === "R" && { dritto: true }), ...(file[1] === "R" && { piatto: true }) });
+const S = "Senza grazie", C = "Con grazie", M = "A mano", D = "Da titolo", W = "Da scrivere";
 export const FONT = {
-  Arial: { css: "Arial, Helvetica, sans-serif", su: 0.905, giu: 0.212, dentro: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"] },
-  Times: { css: '"Times New Roman", Times, serif', su: 0.891, giu: 0.216, dentro: ["Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"] },
-  Courier: { css: '"Courier New", Courier, monospace', su: 0.833, giu: 0.3, dentro: ["Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"] },
-  Carlito: { css: "Carlito, Calibri, sans-serif", su: 0.952, giu: 0.269, file: ["R", "B", "I", "BI"] },
-  Caladea: { css: "Caladea, Cambria, serif", su: 0.9, giu: 0.25, file: ["R", "B", "I", "BI"] },
-  Montserrat: { css: "Montserrat, sans-serif", su: 0.968, giu: 0.251, file: ["R", "B", "I", "BI"] },
-  Lora: { css: "Lora, serif", su: 1.006, giu: 0.274, file: ["R", "B", "I", "BI"] },
-  Caveat: { css: "Caveat, cursive", su: 0.96, giu: 0.3, file: ["R", "B", "R", "B"], dritto: true }, // non ha il corsivo: è già scritto a mano
+  Arial: { g: S, come: "Helvetica", css: "Arial, Helvetica, sans-serif", su: 0.905, giu: 0.212, dentro: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"] },
+  Carlito: lib(S, "Carlito", 0.952, 0.269, T4, "Calibri"),
+  Inter: lib(S, "Inter", 0.969, 0.241, T4, "San Francisco"),
+  Nunito: lib(S, "Nunito", 1.011, 0.353, T4, "Avenir"),
+  Jost: lib(S, "Jost", 1.07, 0.375, T4, "Futura"),
+  Cabin: lib(S, "Cabin", 0.965, 0.25, T4, "Gill Sans"),
+  "Open Sans": lib(S, "Open Sans", 1.069, 0.293, T4, "Verdana"),
+  Montserrat: lib(S, "Montserrat", 0.968, 0.251, T4, "Gotham"),
+  Times: { g: C, css: '"Times New Roman", Times, serif', su: 0.891, giu: 0.216, dentro: ["Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"] },
+  Caladea: lib(C, "Caladea", 0.9, 0.25, T4, "Cambria", "serif"),
+  Gelasio: lib(C, "Gelasio", 0.928, 0.342, T4, "Georgia", "serif"),
+  "Libre Baskerville": lib(C, "Libre Baskerville", 0.97, 0.27, T4, "Baskerville", "serif"),
+  "EB Garamond": lib(C, "EB Garamond", 1.007, 0.298, T4, "Garamond", "serif"),
+  "Playfair Display": lib(C, "Playfair Display", 1.082, 0.251, T4, "Didot", "serif"),
+  Lora: lib(C, "Lora", 1.006, 0.274, T4, "Charter", "serif"),
+  Caveat: lib(M, "Caveat", 0.96, 0.3, RB, "Bradley Hand", "cursive"),
+  "Dancing Script": lib(M, "Dancing Script", 0.92, 0.28, RB, "Snell Roundhand", "cursive"),
+  "Great Vibes": lib(M, "Great Vibes", 0.851, 0.401, R1, "Zapfino", "cursive"),
+  Kalam: lib(M, "Kalam", 1.063, 0.531, RB, "Noteworthy", "cursive"),
+  "Patrick Hand": lib(M, "Patrick Hand", 1.042, 0.312, R1, "Chalkboard", "cursive"),
+  "Permanent Marker": lib(M, "Permanent Marker", 1.109, 0.317, R1, "Marker Felt", "cursive"),
+  Anton: lib(D, "Anton", 1.176, 0.329, R1, "Impact"),
+  Oswald: lib(D, "Oswald", 1.193, 0.289, RB, "DIN Condensed"),
+  Cinzel: lib(D, "Cinzel", 0.976, 0.372, RB, "Copperplate", "serif"),
+  Courier: { g: W, css: '"Courier New", Courier, monospace', su: 0.833, giu: 0.3, dentro: ["Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"] },
+  "Special Elite": lib(W, "Special Elite", 0.703, 0.297, R1, "American Typewriter", "serif"),
 };
+/** Nome senza spazi: così si chiamano i file. */
+export const senza = (n) => n.replace(/ /g, "");
+/** I quattro file (normale, grassetto, corsivo, tutti e due) di un carattere; dove uno stile manca si ripete quello che c'è. */
+export const quattro = (n) => FONT[n]?.file?.map((s) => `${senza(n)}-${s}`) || null;
+/* ---- caratteri importati dall'utente: { nome, su, giu, file: { R, B?, I?, BI? } } ---- */
+export const miei = new Map(); // nome del file -> byte
+export function registra(r) {
+  const f = r.file, file = T4.map((s) => (f[s] ? s : s === "BI" && f.B ? "B" : s === "BI" && f.I ? "I" : "R"));
+  FONT[r.nome] = { g: "I tuoi", mio: true, css: `"${r.nome}", sans-serif`, su: r.su, giu: r.giu, file, ...(!f.I && { dritto: true }), ...(!f.B && { piatto: true }) };
+  for (const s of T4) if (f[s]) miei.set(`${senza(r.nome)}-${s}`, f[s]);
+}
+export function togli(nome) { if (!FONT[nome]?.mio) return; for (const s of T4) miei.delete(`${senza(nome)}-${s}`); delete FONT[nome]; }
+/** Famiglia, stile e misure da un file .ttf o .otf. */
+export function leggiFont(by) {
+  const v = new DataView(by.buffer, by.byteOffset, by.byteLength), tag = (p) => String.fromCharCode(...by.subarray(p, p + 4)), u16 = (p) => v.getUint16(p), inizio = by.length > 12 ? tag(0) : "";
+  if (inizio === "ttcf") throw new Error("è una raccolta .ttc, serve un .ttf o .otf");
+  if (!["\0\x01\0\0", "OTTO", "true"].includes(inizio)) throw new Error("non è un .ttf o .otf");
+  const tav = {}; for (let i = 0; i < u16(4); i++) tav[tag(12 + 16 * i)] = v.getUint32(20 + 16 * i);
+  if (!tav.name || !tav.head || !tav.hhea) throw new Error("file incompleto");
+  const nomi = {}, n = tav.name, testi = n + u16(n + 4);
+  for (let i = 0; i < u16(n + 2); i++) {
+    const p = n + 6 + 12 * i, piat = u16(p), id = u16(p + 6), lungo = u16(p + 8), da = testi + u16(p + 10); if (id !== 1 && id !== 2) continue;
+    if (piat === 1 && nomi[id]) continue; // il nome per Windows (UTF-16) vale di più di quello per Mac
+    let s = ""; if (piat === 1) s = String.fromCharCode(...by.subarray(da, da + lungo)); else for (let j = 0; j + 1 < lungo; j += 2) s += String.fromCharCode(u16(da + j));
+    nomi[id] = s;
+  }
+  const famiglia = (nomi[1] || "").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/ +/g, " ").trim().slice(0, 40); if (!famiglia) throw new Error("manca il nome del carattere");
+  const stile = (nomi[2] || "").toLowerCase(), b = /bold/.test(stile), i = /italic|oblique/.test(stile), em = u16(tav.head + 18) || 1000;
+  return { famiglia, stile: b && i ? "BI" : b ? "B" : i ? "I" : "R", su: +(v.getInt16(tav.hhea + 4) / em).toFixed(3), giu: +(-v.getInt16(tav.hhea + 6) / em).toFixed(3) };
+}
 export const INTERLINEA = 1.2;
 const font = (o) => FONT[o.f] || FONT.Arial, quale = (o) => (o.b ? 1 : 0) + (o.i ? 2 : 0);
 /** Dove cade la base della riga `n` (da 0), partendo dall'alto del testo. */
 export const base = (o, n = 0) => o.corpo * (INTERLINEA * (n + 0.5) + (font(o).su - font(o).giu) / 2);
 /** Il file che serve per questo testo, o null se il carattere è già dentro MuPDF. */
-export const fileDi = (o) => (font(o).file ? `${o.f}-${font(o).file[quale(o)]}` : null);
-export const FILE = Object.entries(FONT).flatMap(([n, f]) => (f.file ? [...new Set(f.file)].map((s) => `${n}-${s}`) : []));
+export const fileDi = (o) => (font(o).file ? quattro(o.f)[quale(o)] : null);
+export const FILE = Object.keys(FONT).flatMap((n) => [...new Set(quattro(n) || [])]); // solo quelli dell'app: si calcola prima di ogni importazione
 export const righe = (t) => t.split(/\r\n|\r|\n/);
 const n2 = (v) => +v.toFixed(3), esa = (g) => g.toString(16).padStart(4, "0");
 

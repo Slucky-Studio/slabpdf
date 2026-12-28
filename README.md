@@ -77,4 +77,4 @@ Banco OCR: `python3 scripts/banco-campioni.py`, poi `node scripts/banco-ocr.mjs 
 - `src/web/sw.js`: uso senza rete. Se cambi una libreria in `vendor/`, alza il numero di `MOTORI`
 
 ## Licenza
-AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: node-forge (BSD), jsdiff (BSD), OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, scanic e il modello DocCornerNet per i bordi del foglio (MIT), caratteri Onest, Montserrat, Lora, Caveat, Carlito e Caladea (OFL).
+AGPL-3.0-or-later, richiesta da MuPDF. Altri componenti: node-forge (BSD), jsdiff (BSD), OpenCV, Tesseract e modelli PaddleOCR (Apache-2.0), ONNX Runtime, fflate, scanic e il modello DocCornerNet per i bordi del foglio (MIT), caratteri Onest, Montserrat, Lora, Caveat, Carlito, Caladea, Inter, Nunito, Jost, Cabin, Open Sans, Gelasio, Libre Baskerville, EB Garamond, Playfair Display, Dancing Script, Great Vibes, Kalam, Patrick Hand, Anton, Oswald e Cinzel (OFL), Special Elite e Permanent Marker (Apache-2.0).

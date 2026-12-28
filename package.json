@@ -11,11 +11,29 @@
     "test": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
+    "@expo-google-fonts/anton": "0.4.2",
+    "@expo-google-fonts/cabin": "0.4.2",
     "@expo-google-fonts/caladea": "0.4.2",
     "@expo-google-fonts/carlito": "0.4.1",
     "@expo-google-fonts/caveat": "0.4.2",
+    "@expo-google-fonts/cinzel": "0.4.2",
+    "@expo-google-fonts/dancing-script": "0.4.2",
+    "@expo-google-fonts/eb-garamond": "0.4.3",
+    "@expo-google-fonts/gelasio": "0.4.1",
+    "@expo-google-fonts/great-vibes": "0.4.1",
+    "@expo-google-fonts/inter": "0.4.3",
+    "@expo-google-fonts/jost": "0.4.2",
+    "@expo-google-fonts/kalam": "0.4.1",
+    "@expo-google-fonts/libre-baskerville": "0.4.3",
     "@expo-google-fonts/lora": "0.4.2",
     "@expo-google-fonts/montserrat": "0.4.2",
+    "@expo-google-fonts/nunito": "0.4.2",
+    "@expo-google-fonts/open-sans": "0.4.2",
+    "@expo-google-fonts/oswald": "0.4.2",
+    "@expo-google-fonts/patrick-hand": "0.4.1",
+    "@expo-google-fonts/permanent-marker": "0.4.0",
+    "@expo-google-fonts/playfair-display": "0.4.2",
+    "@expo-google-fonts/special-elite": "0.4.1",
     "@fontsource-variable/onest": "5.3.2",
     "@techstark/opencv-js": "4.12.0-release.1",
     "@tesseract.js-data/ita": "1.0.0",
@@ -31,6 +49,7 @@
     "tesseract.js-core": "7.0.0"
   },
   "devDependencies": {
+    "@expo-google-fonts/pacifico": "0.4.1",
     "esbuild": "^0.25.0"
   }
 }
