@@ -2,7 +2,7 @@
 /** File dei caratteri: Carlito ha le misure di Calibri, Caladea quelle di Cambria. Arial, Times e Courier sono già dentro MuPDF. */
 export const CARATTERI = ["Carlito-R", "Carlito-B", "Carlito-I", "Carlito-BI", "Caladea-R", "Caladea-B", "Caladea-I", "Caladea-BI"];
 const DENTRO = { Helvetica: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"], Times: ["Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"], Courier: ["Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"] };
-const FORMA = { Carlito: [0.952, 0.269], Caladea: [0.95, 0.222], Helvetica: [0.922, 0.228], Times: [0.912, 0.237], Courier: [0.833, 0.3] }; // sopra e sotto la base, compreso lo spazio fra le righe di Word
+const FORMA = { Carlito: [0.952, 0.269], Caladea: [0.95, 0.222], Helvetica: [0.922, 0.228], Times: [0.912, 0.237], Courier: [0.833, 0.3], Montserrat: [0.968, 0.251], Lora: [1.006, 0.274], Caveat: [0.96, 0.3] }; // sopra e sotto la base, compreso lo spazio fra le righe di Word
 export function famiglia(nome = "") {
   const n = nome.toLowerCase();
   if (/courier|consol|mono|menlo|cascadia/.test(n)) return "Courier";

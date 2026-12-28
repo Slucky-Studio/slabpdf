@@ -109,6 +109,11 @@ servi({
     const { CARATTERI } = await import("../lib/penna.js"), f = await prendiCaratteri(CARATTERI);
     const by = await byte(blob), r = tipo === "word" ? (await import("../lib/word-pdf.js")).wordInPdf(mupdf, by, f) : (await import("../lib/excel-pdf.js")).excelInPdf(mupdf, by, f), c = apri(mupdf, r.by.slice()), n = c.countPages(); c.destroy(); if (n !== r.pagine) throw new Error("il PDF creato non torna"); const { by: b2, ...resto } = r; return { ...resto, blob: new Blob([b2], { type: "application/pdf" }) };
   },
+  async daNuovo(righe, titolo) {
+    const { FILE } = await import("../lib/caratteri.js"), { nuovoInPdf } = await import("../lib/nuovo.js"), usati = new Set(["Carlito", ...righe.flatMap((x) => x.r.map((z) => z.f))]);
+    const f = await prendiCaratteri(FILE.filter((n) => usati.has(n.split("-")[0]))); if (f["Caveat-R"]) { f["Caveat-I"] = f["Caveat-R"]; f["Caveat-BI"] = f["Caveat-B"]; }
+    const r = nuovoInPdf(mupdf, righe, f, titolo), c = apri(mupdf, r.by.slice()), n = c.countPages(); c.destroy(); if (n !== r.pagine) throw new Error("il PDF creato non torna"); return { pagine: n, blob: new Blob([r.by], { type: "application/pdf" }) };
+  },
   async pdfDaFoto(lista, a4) {
     const doc = new mupdf.PDFDocument();
     for (const b of lista) { const im = new mupdf.Image(await byte(b)), w = im.getWidth(), h = im.getHeight(), alta = a4 && h > w * 1.7, W = alta ? 595 : a4 ? (w > h ? 842 : 595) : w > h ? 842 : (842 * w) / h, H = alta ? (595 * h) / w : a4 ? (w > h ? 595 : 842) : w > h ? (842 * h) / w : 842, k = Math.min(W / w, H / h), res = doc.addObject({ XObject: { I: doc.addImage(im) } });

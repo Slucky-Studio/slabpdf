@@ -109,7 +109,7 @@ h1,.schede button{font-weight:700;font-size:25px;letter-spacing:-.4px}h2{font-we
 
 /* ===== versione 3 ===== */
 body,#app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,[contenteditable]{-webkit-user-select:text;user-select:text}
-.eroe{display:grid;grid-template-columns:2.35fr 1fr;gap:13px;margin-bottom:18px}.eroe button{display:flex;flex-direction:column;padding:13px 13px 12px;min-height:198px}.eroe strong{font-size:16.5px}.eroe .disco{width:64px;height:64px;margin:auto}.eroe .disco svg{width:29px;height:29px;stroke-width:2}.eroe button:first-child .disco{width:112px;height:112px}.eroe button:first-child .disco svg{width:50px;height:50px;stroke-width:1.8}.eroe button:first-child strong{font-size:19px}.eroe small{font-size:13px;color:var(--dim)}
+.eroe{display:grid;grid-template-columns:2.35fr 1fr;gap:13px;margin-bottom:18px}.eroe button{display:flex;flex-direction:column;padding:13px 13px 12px;min-height:198px}.eroe strong{font-size:16.5px}.eroe .disco{width:64px;height:64px;margin:auto}.eroe .disco svg{width:29px;height:29px;stroke-width:2}.eroe>button:first-child .disco{width:112px;height:112px}.eroe>button:first-child .disco svg{width:50px;height:50px;stroke-width:1.8}.eroe>button:first-child strong{font-size:19px}.eroe small{font-size:13px;color:var(--dim)}
 .el{margin-bottom:18px}.el header .link,.link{color:var(--lin);font-weight:650;font-size:14.5px;min-height:44px;padding:0 4px}
 .otto{display:grid;grid-template-columns:repeat(4,1fr);padding:10px 4px 4px;touch-action:pan-y}.otto button{display:grid;justify-items:center;align-content:start;gap:7px;padding:8px 2px 6px;min-height:86px;font-size:12.5px;line-height:1.15;text-align:center;font-weight:550;border-radius:16px;position:relative}
 .otto .ic{width:42px;height:42px;border-radius:13px;box-shadow:inset 1.5px 1.5px 1px rgba(255,255,255,.5),inset -1px -2px 1px color-mix(in srgb,var(--c),#10204a 24%),6px 7px 7px -2px rgba(var(--omb),.55)}.otto .ic svg{width:24px;height:24px;stroke-width:2}
@@ -297,3 +297,15 @@ textarea.scrivi.alta{height:auto;padding:12px 14px;resize:none;font:inherit;font
 #gom .banco{height:calc(100dvh - 290px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 #gom .banco.con{height:calc(100dvh - 344px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 #gtipo{margin-bottom:8px}
+
+/* Home: Nuovo sopra Importa */
+.eroe .colonna{display:flex;flex-direction:column;gap:13px;min-width:0}.eroe .colonna button{flex:1;min-height:0;align-items:center;padding:10px 6px}.eroe .colonna strong{font-size:15px}.eroe .colonna .disco{width:46px;height:46px;margin:8px 0 0}.eroe .colonna .disco svg{width:22px;height:22px}
+/* editor del documento nuovo */
+#nuovo.s{display:flex;flex-direction:column;overflow:hidden;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + max(env(safe-area-inset-bottom),var(--tast,0px)))}
+.ntesta{display:flex;gap:8px;align-items:center}.ntesta input{flex:1;min-width:0;height:44px;border:0;border-radius:15px;padding:0 12px;font-size:16px;font-weight:600;background:var(--carta);color:var(--ink)}.ntesta .pieno{height:44px;padding:0 16px;border-radius:22px;font-weight:650;flex:none}
+.nfoglio{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#fff;color:#000;border-radius:18px;padding:18px 16px;font:16px/1.3 Arial,Helvetica,sans-serif;white-space:pre-wrap;overflow-wrap:break-word;outline:0;-webkit-user-select:text;user-select:text;color-scheme:light}
+.nfoglio:empty::before{content:attr(data-vuoto);color:#8a93a6;pointer-events:none}
+.nfoglio *{-webkit-user-select:text;user-select:text}.nfoglio h1{font-size:26.667px;margin:8px 0 4px;line-height:1.25}.nfoglio h2{font-size:20px;margin:8px 0 4px;line-height:1.25}.nfoglio p,.nfoglio div{margin:0}.nfoglio ul,.nfoglio ol{margin:0;padding-left:26px}.nfoglio ul{list-style:disc}.nfoglio ol{list-style:decimal}
+.nfoglio.fuori{position:fixed;left:-9999px;top:0;width:360px}
+#nsopz{flex:none;display:flex;flex-direction:column;gap:6px;touch-action:manipulation}#nsopz *{touch-action:manipulation}#nsopz .fo2{touch-action:pan-x}#nsopz svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.verde.lastra{background:linear-gradient(150deg,#d7f0e1,#c2e8d2)!important}:root[data-modo=scuro] .verde.lastra{background:linear-gradient(150deg,#1f4a37,#1b3d31)!important}

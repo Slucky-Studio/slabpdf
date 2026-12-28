@@ -8,7 +8,7 @@ const ATTREZZI = {
   annota: [["evid", "evid", "Evidenzia"], ["sott", "sott", "Sottolinea"], ["barra", "barrato", "Barra"], ["disegno", "matita", "Disegna"], ["testo", "testo", "Testo"], ["nota", "appunto", "Nota"]],
   oscura: [["rett", "riquadro", "Riquadro"], ["penna", "oscura", "Pennarello"], ["parola", "cerca", "Parola"], ["dati", "dati", "Dati tipici"]],
 };
-const CHIARI = [[1, 0.85, 0], [0.45, 0.9, 0.45], [1, 0.55, 0.75], [0.45, 0.8, 1]], VIVI = [[0.06, 0.07, 0.1], [0.85, 0.12, 0.14], [0.05, 0.35, 0.85], [0.05, 0.55, 0.25], [0.95, 0.5, 0]];
+export const CHIARI = [[1, 0.85, 0], [0.45, 0.9, 0.45], [1, 0.55, 0.75], [0.45, 0.8, 1]], VIVI = [[0.06, 0.07, 0.1], [0.85, 0.12, 0.14], [0.05, 0.35, 0.85], [0.05, 0.55, 0.25], [0.95, 0.5, 0]];
 const ARCO = "conic-gradient(#f33,#fb0,#3c3,#0cc,#36f,#c3f,#f33)", esa = (c) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join(""), daEsa = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const css = (c) => `rgb(${c.map((v) => Math.round(v * 255))})`, copia = (x) => JSON.parse(JSON.stringify(x));
 let S = null, giro = 0, serie = 0;
@@ -249,8 +249,8 @@ function chiudiTesto(elimina) {
   if (S === s) { attrezzi(); disegna(); opzioni(); adatta(); dipingi(); }
 }
 /* ---- colori: i cinque di base e quello che vuoi ---- */
-const tinte = (l, ora) => { const i = l.findIndex((c) => css(c) === css(ora)); return `<div class="tinte">${l.map((c, j) => `<button data-k="${j}" aria-pressed="${i === j}" aria-label="Colore ${j + 1}" style="--t:${css(c)}"></button>`).join("")}<label class="tinta" data-suo="${i < 0}" style="--t:${i < 0 ? css(ora) : "transparent"};--arco:${ARCO}"><input type="color" value="${esa(ora)}" aria-label="Scegli un altro colore"></label></div>`; };
-function legaTinte(o, l, f) {
+export const tinte = (l, ora) => { const i = l.findIndex((c) => css(c) === css(ora)); return `<div class="tinte">${l.map((c, j) => `<button data-k="${j}" aria-pressed="${i === j}" aria-label="Colore ${j + 1}" style="--t:${css(c)}"></button>`).join("")}<label class="tinta" data-suo="${i < 0}" style="--t:${i < 0 ? css(ora) : "transparent"};--arco:${ARCO}"><input type="color" value="${esa(ora)}" aria-label="Scegli un altro colore"></label></div>`; };
+export function legaTinte(o, l, f) {
   o.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => f(l[+b.dataset.k])));
   const i = o.querySelector("input[type=color]"); if (!i) return; const z = i.parentElement;
   i.oninput = () => { z.style.setProperty("--t", i.value); z.dataset.suo = true; o.querySelectorAll("[data-k]").forEach((b) => b.setAttribute("aria-pressed", false)); f(daEsa(i.value), true); }; i.onchange = () => f(daEsa(i.value));

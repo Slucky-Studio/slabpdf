@@ -28,7 +28,7 @@ export async function cambiaDoc(d) {
 /** Il cestino è un elenco a parte: eliminare e ripristinare non riscrivono il documento. */
 export const butta = (id, quando) => salvaVario("c:" + id, quando);
 export async function buttati() { const k = await chiaviVarie("c:"), out = new Map(); for (const x of k) out.set(x.slice(2), await leggiVario(x)); return out; }
-export const eliminaDoc = (id) => fai(["documenti", "file", "vari"], "readwrite", (t) => { t.objectStore("documenti").delete(id); t.objectStore("file").delete(id); for (const k of "opfarc") t.objectStore("vari").delete(`${k}:${id}`); });
+export const eliminaDoc = (id) => fai(["documenti", "file", "vari"], "readwrite", (t) => { t.objectStore("documenti").delete(id); t.objectStore("file").delete(id); for (const k of "opfarcnw") t.objectStore("vari").delete(`${k}:${id}`); });
 /** Testi letti: in "vari", uno per documento ("o:" testo, "p:" lettura a metà, "f:" foto senza filtro da leggere). */
 export async function testiSalvati() { const q = IDBKeyRange.bound("o:", "o:\uffff"), k = await fai(["vari"], "readonly", (t) => t.objectStore("vari").getAllKeys(q)), v = await fai(["vari"], "readonly", (t) => t.objectStore("vari").getAll(q)); return k.map((x, i) => [x.slice(2), v[i]]); }
 export const cartelle = async () => (await fai(["cartelle"], "readonly", (t) => t.objectStore("cartelle").getAll())).sort((a, b) => a.quando - b.quando);
