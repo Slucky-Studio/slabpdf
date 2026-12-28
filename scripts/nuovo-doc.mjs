@@ -1,6 +1,6 @@
 // Prova del documento nuovo: scrivere, formattare, salvare, riaprire, modificare, esportare. node scripts/nuovo-doc.mjs chromium|webkit url [chrome]
 import assert from "node:assert/strict"; import * as pw from "playwright-core";
-const [motore, url, exe] = process.argv.slice(2), b = await pw[motore].launch(exe ? { executablePath: exe } : {}), p = await b.newPage({ viewport: { width: 414, height: 820 }, deviceScaleFactor: 2, hasTouch: true }), errori = []; p.on("pageerror", (e) => errori.push(e.message));
+const [motore, url, exe] = process.argv.slice(2), b = await pw[motore].launchPersistentContext("/tmp/slab-nuovo-" + motore + Date.now(), { ...(exe && { executablePath: exe }), viewport: { width: 414, height: 820 }, deviceScaleFactor: 2, hasTouch: true }), p = b.pages()[0] || (await b.newPage()), errori = []; p.on("pageerror", (e) => errori.push(e.message));
 const foto = (n) => process.env.FOTO && p.screenshot({ path: `${process.env.FOTO}/${n}.png` }), att = (t) => p.waitForTimeout(t), ok = (t) => console.log("ok  " + t), premi = (s) => p.locator(s).click();
 await p.goto(url); await p.waitForFunction(() => window.__slab); await att(1200); await foto("home");
 await premi("#bnuovo"); await att(600); await p.fill("#ntit", "Lista prova");
