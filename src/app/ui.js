@@ -3,6 +3,24 @@ export const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
 export const u = (i) => `<svg><use href="#${i}"/></svg>`, ic = (c, i) => `<span class="ic ${c}">${u(i)}</span>`;
 export const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem("slab-" + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("slab-" + k, JSON.stringify(v)); } catch {} } };
 /** Porta al centro di una fila che scorre, muovendo solo la fila (scrollIntoView sposterebbe anche la pagina intera). */
+/** Ridisegna una barra cambiando solo quello che è diverso: rifarla da capo a ogni tocco, su iPhone, si sente. */
+export function aggiorna(o, html) {
+  const t = document.createElement("template"); t.innerHTML = html;
+  const chiave = (n) => n.nodeName + (n.nodeType !== 1 ? "" : n.nodeName === "BUTTON" ? [...n.attributes].map((a) => a.name).filter((a) => a.startsWith("data-")).join() : n.className.baseVal ?? n.className);
+  const giro = (ora, nuovo) => {
+    const a = [...ora.childNodes], b = [...nuovo.childNodes];
+    b.forEach((y, i) => {
+      const x = a[i]; if (!x) return ora.append(y); if (chiave(x) !== chiave(y)) return x.replaceWith(y);
+      if (x.nodeType !== 1) { if (x.data !== y.data) x.data = y.data; return; }
+      for (const { name } of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
+      for (const { name, value } of y.attributes) { const v = name === "class" && x.classList.contains("pigiato") ? value + " pigiato" : value; if (x.getAttribute(name) !== v) x.setAttribute(name, v); }
+      if (x.nodeName === "INPUT") x.value = y.value;
+      giro(x, y);
+    });
+    a.slice(b.length).forEach((x) => x.remove());
+  };
+  giro(o, t.content);
+}
 export const centraIn = (fila, x) => { if (!x) return; const a = fila.getBoundingClientRect(), b = x.getBoundingClientRect(); fila.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2; };
 let tn, ta;
 /** Messaggio breve. Con `annulla` diventa una barra a parte, che né altri messaggi né un foglio aperto possono coprire o cancellare. */

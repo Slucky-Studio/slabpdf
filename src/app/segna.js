@@ -1,5 +1,5 @@
 // Schermata per annotare e per oscurare: la stessa pagina, con attrezzi diversi.
-import { $, $$, ui, u, esc, nota, apri, chiudi, mem, centraIn } from "./ui.js";
+import { $, $$, ui, u, esc, nota, apri, chiudi, mem, centraIn , aggiorna } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js";
 import { seleziona } from "../lib/pdf-segni.js"; import { FONT, INTERLINEA, base, fileDi, righe } from "../lib/caratteri.js"; import * as F from "./font.js"; import { piatto } from "../lib/lettura.js";
 let A; export const collegaSegna = (app) => (A = app);
@@ -175,8 +175,9 @@ function carica(o) {
   document.fonts.load(k).then(() => { if (S) { disegna(); if (E) crescere(); } }).catch(() => caricati.delete(k));
 }
 /** Va a capo da solo, così la scritta nel PDF ha le stesse righe che si vedono qui. */
+let misuratore; // una tela sola: crearne una a ogni lettera appesantisce Safari
 function impagina(txt, o, max) {
-  const g = document.createElement("canvas").getContext("2d"); g.font = `${o.i ? "italic " : ""}${o.b ? 700 : 400} ${o.corpo * 4}px ${(FONT[o.f] || FONT.Arial).css}`; const largo = (t) => g.measureText(t).width / 4;
+  const g = (misuratore ||= document.createElement("canvas").getContext("2d")); g.font = `${o.i ? "italic " : ""}${o.b ? 700 : 400} ${o.corpo * 4}px ${(FONT[o.f] || FONT.Arial).css}`; const largo = (t) => g.measureText(t).width / 4;
   const l = righe(txt).flatMap((r) => { const out = [""]; for (let w of r.split(" ")) { const k = out.length - 1, n = out[k] || k ? (out[k] ? out[k] + " " + w : w) : w; if (largo(n) <= max) { out[k] = n; continue; } if (out[k]) out.push(""); while (largo(w) > max && w.length > 1) { let j = w.length - 1; while (j > 1 && largo(w.slice(0, j)) > max) j--; out[out.length - 1] = w.slice(0, j); out.push(""); w = w.slice(j); } out[out.length - 1] = w; } return out; });
   return { txt: l.join("\n"), w: Math.max(...l.map(largo)) + 1, h: l.length * o.corpo * INTERLINEA, piene: l.length > righe(txt).length };
 }
@@ -212,8 +213,8 @@ function inquadra(k) {
 /** Barra del formato, sopra la tastiera: i tocchi non tolgono il cursore dal testo. */
 function formato() {
   const { st } = E, o = $("#sopz"), b = (k, t, on, nome) => `<button data-fo="${k}" aria-pressed="${!!on}" aria-label="${nome}">${t}</button>`, ALL = { s: ["M4 6h16M4 12h10M4 18h13", "A sinistra"], c: ["M4 6h16M7 12h10M5.500 18h13", "Al centro"], d: ["M4 6h16M10 12h10M7 18h13", "A destra"] };
-  o.innerHTML = `<div class="fo"><button data-fo="font" class="fnome" aria-pressed="${E.riga === "font"}" style='font-family:${(FONT[st.f] || FONT.Arial).css}'>${st.f}</button><div class="fcorpo"><button data-fo="meno" aria-label="Più piccolo">−</button><button data-fo="corpi" aria-pressed="${E.riga === "corpi"}" aria-label="Grandezza">${st.corpo}</button><button data-fo="piu" aria-label="Più grande">+</button></div>${FONT[st.f]?.piatto ? "" : b("b", "<b>G</b>", st.b, "Grassetto")}${FONT[st.f]?.dritto ? "" : b("i", "<i>C</i>", st.i, "Corsivo")}${b("u", "<u>S</u>", st.u, "Sottolineato")}${b("a", `<svg viewBox="0 0 24 24"><path d="${ALL[st.a][0]}"/></svg>`, false, ALL[st.a][1])}</div>`
-    + (E.riga === "font" ? F.lista("data-font", st.f) : `<div class="fo2">${E.riga === "corpi" ? CORPI.map((c) => `<button data-corpo="${c}" aria-pressed="${c === st.corpo}">${c}</button>`).join("") : tinte(VIVI, st.c)}</div>`);
+  aggiorna(o, `<div class="fo"><button data-fo="font" class="fnome" aria-pressed="${E.riga === "font"}" style='font-family:${(FONT[st.f] || FONT.Arial).css}'>${st.f}</button><div class="fcorpo"><button data-fo="meno" aria-label="Più piccolo">−</button><button data-fo="corpi" aria-pressed="${E.riga === "corpi"}" aria-label="Grandezza">${st.corpo}</button><button data-fo="piu" aria-label="Più grande">+</button></div>${FONT[st.f]?.piatto ? "" : b("b", "<b>G</b>", st.b, "Grassetto")}${FONT[st.f]?.dritto ? "" : b("i", "<i>C</i>", st.i, "Corsivo")}${b("u", "<u>S</u>", st.u, "Sottolineato")}${b("a", `<svg viewBox="0 0 24 24"><path d="${ALL[st.a][0]}"/></svg>`, false, ALL[st.a][1])}</div>`
+    + (E.riga === "font" ? F.lista("data-font", st.f) : `<div class="fo2">${E.riga === "corpi" ? CORPI.map((c) => `<button data-corpo="${c}" aria-pressed="${c === st.corpo}">${c}</button>`).join("") : tinte(VIVI, st.c)}</div>`));
   F.legaLista(o, () => { if (!E) return; if (!FONT[E.st.f]) E.st.f = "Arial"; formato(); crescere(); });
   centraIn(o.querySelector(".fo2"), o.querySelector(".fo2 [aria-pressed=true]"));
   const cambiato = () => { mem.set("stile", E.st); formato(); crescere(); };
@@ -224,7 +225,7 @@ function formato() {
     if (k === "meno" || k === "piu") { st.corpo = Math.max(4, Math.min(200, st.corpo + (k === "piu" ? 1 : -1))); return soloNumero(); } if (k === "a") st.a = { s: "c", c: "d", d: "s" }[st.a]; else st[k] = !st[k]; cambiato();
   }));
   o.querySelectorAll("[data-font]").forEach((x) => (x.onclick = () => { st.f = x.dataset.font; if (FONT[st.f].dritto) st.i = false; if (FONT[st.f].piatto) st.b = false; cambiato(); const ora = E;
-    setTimeout(() => { if (E !== ora || E.riga !== "font") return; E.riga = "colori"; formato(); crescere(); $('#sopz [data-fo="font"]').classList.add("scelto"); }, 350); // il tempo di vedere la spunta
+    setTimeout(() => { if (E !== ora || E.riga !== "font") return; E.riga = "colori"; formato(); crescere(); $('#sopz [data-fo="font"]').classList.add("scelto"); }, 160); // il tempo di vedere la spunta
   }));
   o.querySelectorAll("[data-corpo]").forEach((x) => (x.onclick = () => { st.corpo = +x.dataset.corpo; cambiato(); }));
   legaTinte(o, VIVI, (c, vivo) => { st.c = c; if (vivo) { mem.set("stile", st); crescere(); } else cambiato(); });

@@ -24,7 +24,7 @@ export function lista(attr, attivo) {
 export function legaLista(o, ridisegna) {
   const l = o.querySelector(".flista"); if (!l) { posto = null; return; } rifai = ridisegna;
   if (posto === null) { const x = l.querySelector("[aria-pressed=true]"); if (x) l.scrollTop += x.getBoundingClientRect().top - l.getBoundingClientRect().top - l.clientHeight / 2 + 22; posto = l.scrollTop; } else l.scrollTop = posto;
-  l.onscroll = () => (posto = l.scrollTop); l.addEventListener("click", () => (posto = l.scrollTop), true);
+  l.onscroll = l.onpointerdown = () => (posto = l.scrollTop);
   l.querySelectorAll("[data-togli]").forEach((x) => (x.onclick = async () => {
     const nome = x.dataset.togli, k = "ff:" + nome, r = await AR.leggiVario(k); await AR.salvaVario(k); leva(nome); togli(nome); rifai();
     nota("Font tolto", async () => { await AR.salvaVario(k, r); aggiungi(r); rifai(); });
