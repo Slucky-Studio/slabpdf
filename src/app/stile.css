@@ -320,3 +320,10 @@ textarea.scrivi.alta{height:auto;padding:12px 14px;resize:none;font:inherit;font
 .flista [aria-pressed=true],.flista [aria-pressed=true] small{background:var(--sel);color:var(--sel2)}
 .flista .ftogli{flex:none;width:44px;justify-content:center;color:var(--dim)}
 .flista label{justify-content:center;margin-top:6px;font-size:15px;font-weight:650;border:1.5px dashed rgba(var(--rig),.45)}
+/* barre di Annota e Nuovo documento: stessa pressione degli altri pulsanti */
+.fo button.pigiato,.fo2>button.pigiato{transform:translate(2px,3px) scale(.97);box-shadow:inset 1.5px 1.5px 3px rgba(var(--omb),.5),1px 1px 2px rgba(var(--omb),.35)}
+#sopz .tinte .pigiato,#nsopz .tinte .pigiato,#sopz .tinta:active,#nsopz .tinta:active{transform:scale(.86)}
+.flista .pigiato{transform:scale(.97);background:rgba(var(--rig),.16)}
+.flista [aria-pressed=true] span::after{content:" ✓";font-family:-apple-system,system-ui,sans-serif}
+.fnome.scelto{animation:scelto .7s ease-out}
+@keyframes scelto{0%{transform:scale(.9);box-shadow:0 0 0 0 #2f8df2}35%{transform:scale(1.05);box-shadow:0 0 0 4px #2f8df2}100%{transform:none;box-shadow:0 0 0 7px transparent}}

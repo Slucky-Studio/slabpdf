@@ -3,7 +3,7 @@
 const T4 = ["R", "B", "I", "BI"], RB = ["R", "B", "R", "B"], R1 = ["R", "R", "R", "R"]; // stili che il carattere ha davvero
 /** `g`: gruppo nella lista; `come`: il carattere di Pages a cui somiglia. */
 const lib = (g, nome, su, giu, file, come, coda = "sans-serif") => ({ g, css: `${nome.includes(" ") ? `"${nome}"` : nome}, ${coda}`, su, giu, file, come, ...(file[2] === "R" && { dritto: true }), ...(file[1] === "R" && { piatto: true }) });
-const S = "Senza grazie", C = "Con grazie", M = "A mano", D = "Da titolo", W = "Da scrivere";
+const S = "Moderni", C = "Classici", M = "A mano", D = "Da titolo", W = "Da scrivere";
 export const FONT = {
   Arial: { g: S, come: "Helvetica", css: "Arial, Helvetica, sans-serif", su: 0.905, giu: 0.212, dentro: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"] },
   Carlito: lib(S, "Carlito", 0.952, 0.269, T4, "Calibri"),

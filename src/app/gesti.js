@@ -1,7 +1,9 @@
 /* ---- effetto pressione su tutti i pulsanti ---- */
 {let b=null,t0=0,x,y;const via=()=>{const k=b;b=null;if(k)setTimeout(()=>k.classList.remove('pigiato'),Math.max(0,140-(performance.now()-t0)))};
-document.addEventListener('pointerdown',e=>{via();const k=e.target.closest('button');if(!k||k.disabled)return;b=k;t0=performance.now();x=e.clientX;y=e.clientY;k.classList.add('pigiato')});
-document.addEventListener('pointermove',e=>{if(b&&Math.hypot(e.clientX-x,e.clientY-y)>12)via()});for(const v of ['pointerup','pointercancel'])document.addEventListener(v,via);document.addEventListener('touchstart',()=>{},{passive:true})}
+document.addEventListener('pointerdown',e=>{via();const k=e.target.closest('button,.flista label');if(!k||k.disabled)return;b=k;t0=performance.now();x=e.clientX;y=e.clientY;k.classList.add('pigiato')});
+document.addEventListener('pointermove',e=>{if(b&&Math.hypot(e.clientX-x,e.clientY-y)>12)via()});for(const v of ['pointerup','pointercancel'])document.addEventListener(v,via);document.addEventListener('touchstart',()=>{},{passive:true});
+// chi ridisegna la sua barra al tocco butta via il pulsante premuto: l'effetto passa a quello nuovo
+document.addEventListener('click',e=>{const k=e.target.closest('button');if(!k)return;const s=[...k.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');if(s)setTimeout(()=>{const n=!k.isConnected&&document.querySelector('button'+s);if(!n)return;n.classList.add('pigiato');setTimeout(()=>n.classList.remove('pigiato'),160)},0)},true)}
 /* ---- scorrere fra le pagine ----
    Pagine interne: verso destra, da qualunque punto, per tornare indietro.
    Quattro pagine principali: solo dalla barra in basso o dai bordi, per passare a quella accanto. */

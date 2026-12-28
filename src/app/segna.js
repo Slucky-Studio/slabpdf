@@ -223,7 +223,9 @@ function formato() {
     const k = x.dataset.fo; if (k === "font" || k === "corpi") { E.riga = E.riga === k ? "colori" : k; formato(); return crescere(); }
     if (k === "meno" || k === "piu") { st.corpo = Math.max(4, Math.min(200, st.corpo + (k === "piu" ? 1 : -1))); return soloNumero(); } if (k === "a") st.a = { s: "c", c: "d", d: "s" }[st.a]; else st[k] = !st[k]; cambiato();
   }));
-  o.querySelectorAll("[data-font]").forEach((x) => (x.onclick = () => { st.f = x.dataset.font; if (FONT[st.f].dritto) st.i = false; if (FONT[st.f].piatto) st.b = false; E.riga = "colori"; cambiato(); }));
+  o.querySelectorAll("[data-font]").forEach((x) => (x.onclick = () => { st.f = x.dataset.font; if (FONT[st.f].dritto) st.i = false; if (FONT[st.f].piatto) st.b = false; cambiato(); const ora = E;
+    setTimeout(() => { if (E !== ora || E.riga !== "font") return; E.riga = "colori"; formato(); crescere(); $('#sopz [data-fo="font"]').classList.add("scelto"); }, 350); // il tempo di vedere la spunta
+  }));
   o.querySelectorAll("[data-corpo]").forEach((x) => (x.onclick = () => { st.corpo = +x.dataset.corpo; cambiato(); }));
   legaTinte(o, VIVI, (c, vivo) => { st.c = c; if (vivo) { mem.set("stile", st); crescere(); } else cambiato(); });
 }

@@ -40,7 +40,7 @@ let sporco = false;
 export async function scrivi(d = null) {
   await fila; let r = null;
   if (d) { r = await AR.leggiVario("n:" + d.id).catch(() => null); if (!r) return nota("Il testo di questo documento non c'è più"); }
-  doc = d; const b = await AR.leggiVario(chiave()).catch(() => null), v = b || r || { titolo: "", html: "" };
+  attesa = null; doc = d; const b = await AR.leggiVario(chiave()).catch(() => null), v = b || r || { titolo: "", html: "" };
   $("#ntit").value = v.titolo; foglio().innerHTML = pulito(v.html); scelta = null; sporco = false; misura = 0; riga = "colori"; $("#nbutta").hidden = !!d; ui.vai("nuovo"); barra();
   if (b) nota("Riprendo da dove eri rimasto"); else if (!d) setTimeout(() => foglio().focus(), 350);
 }
@@ -49,10 +49,16 @@ function riprendiCursore() { const f = foglio(), s = getSelection(); if (s.range
 const esegui = (c, v, css = false) => { riprendiCursore(); document.execCommand("styleWithCSS", false, css); document.execCommand(c, false, v); aggiusta(); cambiato(); barra(); };
 /** La grandezza in iOS si sceglie solo fra sette: si usa la settima come segnaposto e si mette la misura vera. */
 function aggiusta() { if (!misura) return; for (const x of foglio().querySelectorAll('font[size="7"]')) { x.removeAttribute("size"); x.style.fontSize = misura * PX + "px"; x.querySelectorAll("[style]").forEach((z) => (z.style.fontSize = "")); x.querySelectorAll("font[size]").forEach((z) => z.removeAttribute("size")); } }
+// col cursore fermo la scelta vale per quello che si scriverà: la pagina non la mostra ancora, la barra sì
+let attesa = null;
+function inAttesa(v) { const s = getSelection(); if (!s.rangeCount || !s.isCollapsed || !foglio().contains(s.anchorNode)) return; attesa = { nodo: s.anchorNode, qui: s.anchorOffset, v: { ...attesa?.v, ...v } }; segno = ""; barra(); }
 function stato() {
   const s = getSelection(), f = foglio(); let el = s.rangeCount && f.contains(s.anchorNode) ? s.anchorNode : scelta?.startContainer && f.contains(scelta.startContainer) ? scelta.startContainer : f; if (el.nodeType !== 1) el = el.parentElement;
   const c = getComputedStyle(el), si = (k) => { try { return document.queryCommandState(k); } catch { return false; } };
-  return { f: famiglia(c.fontFamily), c: Math.round(parseFloat(c.fontSize) / PX), col: rgb(esa(c.color)), b: si("bold"), i: si("italic"), u: si("underline"), ul: si("insertUnorderedList"), ol: si("insertOrderedList"), h: el.closest("h1") ? "h1" : el.closest("h2") ? "h2" : "p", al: si("justifyCenter") ? "c" : si("justifyRight") ? "d" : "s" };
+  if (attesa && s.rangeCount && f.contains(s.anchorNode) && (!s.isCollapsed || s.anchorNode !== attesa.nodo || s.anchorOffset !== attesa.qui)) attesa = null;
+  const ora = { f: famiglia(c.fontFamily), c: Math.round(parseFloat(c.fontSize) / PX), col: rgb(esa(c.color)), b: si("bold"), i: si("italic"), u: si("underline"), ul: si("insertUnorderedList"), ol: si("insertOrderedList"), h: el.closest("h1") ? "h1" : el.closest("h2") ? "h2" : "p", al: si("justifyCenter") ? "c" : si("justifyRight") ? "d" : "s", ...attesa?.v };
+  if (ora.col.every((v) => !v)) ora.col = VIVI[0]; // il nero del foglio è il primo colore della fila
+  return ora;
 }
 const ALL = { s: ["M4 6h16M4 12h10M4 18h13", "A sinistra", "justifyCenter"], c: ["M4 6h16M7 12h10M5.5 18h13", "Al centro", "justifyRight"], d: ["M4 6h16M10 12h10M7 18h13", "A destra", "justifyLeft"] }, TITOLI = { p: ["Testo", "h1"], h1: ["Titolo", "h2"], h2: ["Sottotitolo", "div"] };
 let segno = "";
@@ -64,16 +70,19 @@ function barra() {
     + (riga === "font" ? F.lista("data-nfont", e.f) : `<div class="fo2">${riga === "corpi" ? CORPI.map((c) => `<button data-ncorpo="${c}" aria-pressed="${c === e.c}">${c}</button>`).join("") : tinte(VIVI, e.col)}</div>`);
   centraIn(o.querySelector(".fo2"), o.querySelector(".fo2 [aria-pressed=true]"));
   F.legaLista(o, () => { segno = ""; barra(); });
-  const grandezza = (c) => { misura = Math.max(6, Math.min(96, c)); riprendiCursore(); document.execCommand("styleWithCSS", false, false); if (document.queryCommandValue("fontSize") === "7") document.execCommand("fontSize", false, "3"); document.execCommand("fontSize", false, "7"); aggiusta(); cambiato(); segno = ""; barra(); const x = $('[data-nf="corpi"]'); if (x) x.textContent = misura; };
+  const grandezza = (c) => { misura = Math.max(6, Math.min(96, c)); riprendiCursore(); document.execCommand("styleWithCSS", false, false); if (document.queryCommandValue("fontSize") === "7") document.execCommand("fontSize", false, "3"); document.execCommand("fontSize", false, "7"); aggiusta(); cambiato(); segno = ""; barra(); inAttesa({ c: misura }); const x = $('[data-nf="corpi"]'); if (x) x.textContent = misura; };
   o.querySelectorAll("[data-nf]").forEach((x) => (x.onclick = () => {
     const k = x.dataset.nf; if (k === "font" || k === "corpi") { riga = riga === k ? "colori" : k; return barra(); }
     if (k === "meno" || k === "piu") return grandezza(($('[data-nf="corpi"]').textContent | 0) + (k === "piu" ? 1 : -1));
     if (k === "h") return esegui("formatBlock", TITOLI[e.h][1]);
     esegui({ b: "bold", i: "italic", u: "underline", ul: "insertUnorderedList", ol: "insertOrderedList", a: ALL[e.al][2] }[k]);
   }));
-  o.querySelectorAll("[data-nfont]").forEach((x) => (x.onclick = () => { riga = "colori"; esegui("fontName", FONT[x.dataset.nfont].css); segno = ""; barra(); }));
+  o.querySelectorAll("[data-nfont]").forEach((x) => (x.onclick = () => {
+    const f = x.dataset.nfont; esegui("fontName", FONT[f].css); inAttesa({ f });
+    setTimeout(() => { if (riga !== "font") return; riga = "colori"; segno = ""; barra(); $('#nsopz [data-nf="font"]').classList.add("scelto"); }, 350); // il tempo di vedere la spunta
+  }));
   o.querySelectorAll("[data-ncorpo]").forEach((x) => (x.onclick = () => grandezza(+x.dataset.ncorpo)));
-  legaTinte(o, VIVI, (c) => { riprendiCursore(); document.execCommand("styleWithCSS", false, false); document.execCommand("foreColor", false, "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")); cambiato(); });
+  legaTinte(o, VIVI, (c) => { riprendiCursore(); document.execCommand("styleWithCSS", false, false); document.execCommand("foreColor", false, "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")); cambiato(); inAttesa({ col: c }); });
 }
 /** I tocchi sulla barra non devono togliere la tastiera né far ingrandire lo schermo. */
 function tieniTastiera(o) {
