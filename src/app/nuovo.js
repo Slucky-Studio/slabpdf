@@ -93,6 +93,7 @@ async function salva() {
     document.activeElement?.blur(); await salvaBozza();
     const titolo = $("#ntit").value.trim() || righe.find((x) => x.r.some((z) => z.s.trim())).r.map((z) => z.s).join("").trim().slice(0, 40), html = foglio().innerHTML, prima = chiave();
     const r = await chiedi("pdf", "daNuovo", [righe, titolo]);
+    r.blob = new Blob([await r.blob.arrayBuffer()], { type: "application/pdf" }); // Safari non salva sempre il file arrivato dal worker: se ne fa una copia vera
     let d = doc;
     if (!d) { d = await A.aggiungiPdf(titolo, r.blob); d.nuovo = 1; await AR.cambiaDoc(d); }
     else { OCR.dimentica(d.id); await AR.salvaVario("o:" + d.id); d.p = r.pagine; if (titolo !== d.n) d.n = titolo; await A.sostituisci(d, r.blob); OCR.controlla(); }
