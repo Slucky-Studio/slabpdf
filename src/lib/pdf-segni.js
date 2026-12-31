@@ -1,6 +1,6 @@
 // Annotazioni e oscuramento. Riceve `mupdf` da fuori: funziona nel worker e nei test.
 // Tutte le misure sono nei punti della pagina come la si vede (anche ruotata), origine in alto a sinistra.
-import { piatto } from "./lettura.js"; import { disegnaTesto, righe } from "./caratteri.js"; import { giro, versoPagina } from "./pdf-strumenti.js"; import { CF, PERSONALI, trovaPersonali } from "./dati-personali.js";
+import { piatto } from "./lettura.js"; import { disegnaTesto, righe } from "./caratteri.js"; import { giro, versoPagina, scritteSopra } from "./pdf-strumenti.js"; import { CF, PERSONALI, trovaPersonali } from "./dati-personali.js";
 
 const TIPI = { Highlight: "evid", Underline: "sott", StrikeOut: "barra", Ink: "disegno", FreeText: "testo", Text: "nota" };
 const NOMI = Object.fromEntries(Object.entries(TIPI).map(([k, v]) => [v, k]));
@@ -79,6 +79,12 @@ export function parole(p) {
   });
   st.destroy(); return out;
 }
+/** Parole della pagina più quelle scritte sopra (note, testi, moduli): un dato lì dentro si copre insieme a tutta la scritta. */
+export function paroleTutte(p) {
+  const l = parole(p); let riga = (l.at(-1)?.[4] ?? 0) + 2;
+  for (const { t, r } of scritteSopra(p)) for (const x of t.split("\n")) { for (const w of x.split(/\s+/)) if (w) l.push([...r, riga, w]); riga++; }
+  return l;
+}
 /** Un riquadro per riga attorno alle parole date. */
 function perRiga(l) {
   const r = [];
@@ -142,7 +148,7 @@ export function cercaTutto(pagine, cosa) {
     return trovati;
   });
 }
-export const cercaSegreti = (p, cosa) => cercaTutto([parole(p)], cosa)[0];
+export const cercaSegreti = (p, cosa) => cercaTutto([paroleTutte(p)], cosa)[0];
 export const testoNormale = (p) => p.toStructuredText("preserve-whitespace").asText().trim();
 
 /* ---- oscuramento ---- */

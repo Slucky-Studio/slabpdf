@@ -1,7 +1,7 @@
 import { fileDi, quattro, senza, miei, registra } from "../lib/caratteri.js"; import * as AR from "../app/archivio.js";
 import { servi } from "../lib/rpc.js";
-import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn, haFirme } from "../lib/pdf-strumenti.js";
-import { leggiSegni, togliSegni, applicaSegni, parole, cercaTutto, testoNormale, oscura } from "../lib/pdf-segni.js";
+import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn, haFirme, testoSopra } from "../lib/pdf-strumenti.js";
+import { leggiSegni, togliSegni, applicaSegni, parole, paroleTutte, cercaTutto, testoNormale, oscura } from "../lib/pdf-segni.js";
 const ms = () => performance.now();
 let mupdf;
 const testoPagina = (p) => p.toStructuredText("preserve-whitespace").asText();
@@ -57,6 +57,8 @@ servi({
   async ocrFoto(i, lato) { const p = daLeggere.loadPage(i), b = p.getBounds(); p.destroy(); const w = b[2] - b[0], h = b[3] - b[1], x = await createImageBitmap(await immagineDi(daLeggere, i, h > w * 1.7 ? 1800 : Math.max(1, Math.round((lato * w) / Math.max(w, h))))); return { b: x, __trasferisci: [x] }; },
   /** Scrive il testo invisibile e controlla che il file nuovo si riapra prima di consegnarlo. */
   async ocrScrivi(blob, pagine) { const d = apri(mupdf, await byte(blob)), f = mettiTesto(mupdf, d, pagine); d.destroy(); const c = apri(mupdf, f.by.slice()), n = c.countPages(); c.destroy(); return { blob: new Blob([f.by], { type: "application/pdf" }), pagine: n }; },
+  /** Le scritte aggiunte sopra le pagine, da unire al testo letto. */
+  async sopra(blob) { const d = apri(mupdf, await byte(blob)), t = testoSopra(d); d.destroy(); return t; },
   ocrChiudi() { daLeggere?.destroy(); daLeggere = null; },
   trova(i, q) { const p = letto.loadPage(i), r = trovaIn(p, q); p.destroy(); return r; },
   async segnaApri(blob) {
@@ -71,7 +73,7 @@ servi({
   /** Cerca cosa oscurare in tutto il documento (riapre il file: il testo può essere appena stato letto). */
   async segnaCerca(blob, cosa) {
     const d = apri(mupdf, await byte(blob)), trovati = [], senzaTesto = [], pagine = [];
-    for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i), l = parole(p); if (!l.length) senzaTesto.push(i); pagine.push(l); p.destroy(); }
+    for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i), l = paroleTutte(p); if (!testoNormale(p)) senzaTesto.push(i); pagine.push(l); p.destroy(); }
     d.destroy(); cercaTutto(pagine, cosa).forEach((l, pag) => l.forEach((x) => trovati.push({ ...x, pag }))); return { trovati, senzaTesto };
   },
   async segnaOscura(blob, segni, segreti) { const d = apri(mupdf, await byte(blob)), l = []; for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); l.push(...leggiSegni(p)); p.destroy(); } const r = oscura(mupdf, d, segni, segreti, undefined, await caratteri(l)); d.destroy(); const { by, ...resto } = r; return { ...resto, blob: new Blob([by], { type: "application/pdf" }) }; },
@@ -102,8 +104,9 @@ servi({
   /** Da PDF a .docx o .xlsx. I moduli si caricano solo quando servono. */
   /** Testo pulito e Markdown, dalla stessa analisi di «PDF in Word». */
   async testoPulito(blob, pw) {
-    const d = apri(mupdf, await byte(blob), pw), r = (await import("../lib/pdf-word.js")).pdfInWord(mupdf, d); d.destroy();
-    return (await import("../lib/docx-testo.js")).docxInTesto(r.by);
+    const d = apri(mupdf, await byte(blob), pw), sopra = testoSopra(d), r = (await import("../lib/pdf-word.js")).pdfInWord(mupdf, d); d.destroy();
+    const o = (await import("../lib/docx-testo.js")).docxInTesto(r.by), l = sopra.flatMap((t, i) => (t ? [(sopra.length > 1 ? `Pagina ${i + 1}: ` : "") + t] : [])); if (!l.length) return o;
+    return { ...o, testo: `${o.testo.trimEnd()}\n\nAggiunte\n${l.join("\n")}\n`, md: `${o.md.trimEnd()}\n\n## Aggiunte\n\n${l.map((t) => "- " + t.replace(/\n/g, " ")).join("\n")}\n` };
   },
   async inOffice(tipo, blob, pw) {
     const d = apri(mupdf, await byte(blob), pw), r = tipo === "word" ? (await import("../lib/pdf-word.js")).pdfInWord(mupdf, d) : (await import("../lib/pdf-excel.js")).pdfInExcel(mupdf, d); d.destroy(); const { by, ...resto } = r;

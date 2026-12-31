@@ -66,13 +66,25 @@ export function mettiTesto(mupdf, d, pagine) {
   return { by: salva(d), pagine: d.countPages() };
 }
 /** Riquadri (in frazioni) dove compare `q`: prima la frase intera, se non c'è le singole parole. */
+/** Le scritte aggiunte sopra la pagina (Markup di Apple, Annota, moduli compilati): non fanno parte del testo del PDF. Dall'alto in basso: [{ t, r, adesiva }]. */
+export function scritteSopra(p) {
+  const l = [], metti = (t, r, adesiva) => { if (t?.trim()) l.push({ t: t.replace(/\r\n?/g, "\n").trim(), r: [...r], adesiva }); };
+  for (const a of p.getAnnotations()) try { const k = a.getType(); if (k === "FreeText" || k === "Text") metti(a.getContents(), a.getBounds(), k === "Text"); } catch {}
+  try { for (const w of p.getWidgets()) if (/^(?:text|combobox|listbox)$/.test(w.getFieldType())) metti(w.getValue(), w.getBounds()); } catch {}
+  return l.sort((a, b) => a.r[1] - b.r[1] || a.r[0] - b.r[0]);
+}
+/** Le stesse, pagina per pagina, come testo. */
+export const testoSopra = (d) => Array.from({ length: d.countPages() }, (_, i) => { const p = d.loadPage(i), t = scritteSopra(p).map((x) => x.t).join("\n"); p.destroy(); return t; });
+/** Unisce al testo di una pagina le scritte aggiunte sopra. */
+export const conSopra = (t, sopra) => (sopra?.trim() ? `${t.trim()}${t.trim() ? "\n\n" : ""}${sopra}` : t);
 export function trovaIn(p, q) {
   const c = []; let riga = 0, s = ""; const st = p.toStructuredText("preserve-whitespace"), b = p.getBounds(), L = b[2] - b[0], A = b[3] - b[1];
   st.walk({ onChar(t, o, f, g, z) { c.push({ riga, da: s.length, x0: Math.min(z[0], z[4]), y0: Math.min(z[1], z[3], z[5], z[7]), x1: Math.max(z[2], z[6]), y1: Math.max(z[1], z[3], z[5], z[7]) }); s += t; }, endLine() { c.push({ riga, da: s.length, vuoto: 1 }); s += " "; riga++; } }); st.destroy();
   const { s: t, da } = piatto(s), chi = piatto(q).s.trim(), out = []; if (!chi) return out;
   const di = []; c.forEach((z, i) => { di[z.da] = i; });
   const cerca = (k) => { for (let i = t.indexOf(k), n = 0; i >= 0 && n < 300; i = t.indexOf(k, i + k.length), n++) { const r = []; for (let j = i; j < i + k.length; j++) { const z = c[di[da[j]]]; if (!z || z.vuoto) continue; const u = r[r.length - 1]; if (u && u.riga === z.riga) { u.x0 = Math.min(u.x0, z.x0); u.x1 = Math.max(u.x1, z.x1); u.y0 = Math.min(u.y0, z.y0); u.y1 = Math.max(u.y1, z.y1); } else r.push({ ...z }); } if (r.length) out.push(r.map((u) => ({ x: (u.x0 - b[0]) / L, y: (u.y0 - b[1]) / A, w: (u.x1 - u.x0) / L, h: (u.y1 - u.y0) / A }))); } };
-  cerca(chi); if (!out.length && chi.includes(" ")) chi.split(" ").forEach(cerca); return out;
+  cerca(chi); for (const a of scritteSopra(p)) if (piatto(a.t).s.includes(chi)) out.push([{ x: (a.r[0] - b[0]) / L, y: (a.r[1] - b[1]) / A, w: (a.r[2] - a.r[0]) / L, h: (a.r[3] - a.r[1]) / A }]);
+  if (!out.length && chi.includes(" ")) chi.split(" ").forEach(cerca); return out;
 }
 /** Copia una pagina in fondo a `n`. La copia del motore lascia indietro le annotazioni: le riscrivo. */
 const porta = (n, m, d, i) => { m.graftPage(-1, d, i); portaSegni(d.loadPage(i), n.loadPage(n.countPages() - 1), n); };
@@ -103,7 +115,7 @@ export const OPERAZIONI = {
   Password(m, [d], { pw }) { if (/[,\s]/.test(pw)) throw new Error("Usa una password senza virgole e senza spazi"); const n = d.countPages(); return { file: [{ by: salva(d, `garbage=2,compress,encrypt=aes-256,user-password=${pw},owner-password=${pw}`), pagine: n }] }; },
   Sblocca(m, [d]) { const n = d.countPages(); return { file: [{ by: salva(d, "garbage=2,compress,decrypt=yes"), pagine: n }] }; },
   Ripara(m, [d]) { return { file: [d], info: d.wasRepaired() ? "Il file era danneggiato: ho ricostruito quello che si poteva" : "Non ho trovato danni: ho comunque riscritto il file da zero" }; },
-  "Estrai testo"(m, [d]) { const t = testoDi(d); if (!t.join("").trim()) throw new Error("In questo PDF non c'è testo: usa prima Riconosci testo"); return { testo: t.map((x, i) => (t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") }; },
+  "Estrai testo"(m, [d]) { const sopra = testoSopra(d), t = testoDi(d).map((x, i) => conSopra(x, sopra[i])); if (!t.join("").trim()) throw new Error("In questo PDF non c'è testo: usa prima Riconosci testo"); return { testo: t.map((x, i) => (t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") }; },
   Proprietà(m, [d], { titolo, autore, pulisci }) { if (pulisci) { const t = d.getTrailer(); t.delete("Info"); t.get("Root").delete("Metadata"); } d.setMetaData("info:Title", titolo || ""); d.setMetaData("info:Author", autore || ""); return { file: [d] }; },
 };
 export function esegui(mupdf, nome, docs, opz) {

@@ -353,6 +353,7 @@ async function salva(s) {
   const scrivi = async () => chiedi("pdf", "segnaSalva", [await AR.leggiFile(s.d.id), cambi]);
   if (s.fermo) { const f = await scrivi(), n = await A.aggiungiPdf(`${s.d.n} (annotato)`, f.blob, { c: s.d.c }); await AR.salvaVario(chiave("annota", s.d)); return nota(`Il PDF è firmato o ha limiti di modifica: ho salvato una copia, "${n.n}"`); }
   await AR.inFila(s.d.id, async () => { const f = await scrivi(); await A.sostituisci(s.d, f.blob); await AR.salvaVario(chiave("annota", s.d)); });
+  OCR.aggiunte(s.d);
   nota("Salvato");
 }
 ui.esce.segna = () => {

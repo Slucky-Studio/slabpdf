@@ -48,7 +48,7 @@ const titolo = () => { $("#edt").innerHTML = esc(doc.n) + u("matita"); };
 $("#edt").onclick = () => rinominaDoc(doc);
 let suUfficio; A.scegliUfficio = (est, f) => { suUfficio = f; $("#fuff").accept = est + (est === ".docx" ? ",application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ",application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); $("#fuff").click(); }; A.testoLetto = (d) => OCR.testoDoc(d);
 A.leggiTesto = (d, modo, avanza) => { let v = 1; const giro = () => { if (!v) return; const l = OCR.inCorso(d); if (l) avanza(l); setTimeout(giro, 300); }; giro(); return OCR.leggi(d, modo).finally(() => (v = 0)); };
-A.testoIntero = (r) => (r && r.t.join("").trim() ? r.t.map((x, i) => (r.t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") : "");
+A.testoIntero = (r) => { const t = r ? OCR.conAggiunte(r) : []; return t.join("").trim() ? t.map((x, i) => (t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") : ""; };
 A.riscritto = (d, blob) => { if (d === doc && file) file = new File([blob], nomeFile(d.n) + ".pdf", { type: "application/pdf" }); riletto(d).catch(() => {}); };
 /** Il file di un documento è cambiato (annotazioni): peso, copertina, elenco e lettore. */
 A.sostituisci = async (d, blob) => {
@@ -65,7 +65,7 @@ $("#autoleggi").onclick = () => { mem.set("leggi", !OCR.attiva()); OCR.attiva() 
 async function trovaNelDoc(io) {
   const c = cerco; if (!c) return; const r = OCR.testoDoc(doc); $("#trova").hidden = false; $("#trovat").textContent = "Cerco";
   const ordine = Array.from({ length: pagine }, (_, i) => (i + c.da) % pagine); // dalla pagina richiesta in poi
-  for (const i of ordine) { if (r?.t.length && !r.t[i]?.trim()) continue; const l = await chiedi("pdf", "trova", [i, c.q]).catch(() => []); if (io !== giroL || cerco !== c) return; for (const x of l) c.l.push({ i, r: x }); const el = $(`#fogli .pg[data-i="${i}"]`); if (el && l.length) segnaTrovati(el); if (l.length && c.l.length === l.length) vaiA(0); }
+  for (const i of ordine) { if (r?.t.length && !OCR.conAggiunte(r)[i]?.trim()) continue; const l = await chiedi("pdf", "trova", [i, c.q]).catch(() => []); if (io !== giroL || cerco !== c) return; for (const x of l) c.l.push({ i, r: x }); const el = $(`#fogli .pg[data-i="${i}"]`); if (el && l.length) segnaTrovati(el); if (l.length && c.l.length === l.length) vaiA(0); }
   c.l.sort((a, b) => a.i - b.i); c.k = Math.max(0, c.l.findIndex((x) => x.i >= c.da)); if (c.l.length) vaiA(c.k); else $("#trovat").textContent = r?.solo ? "Pagina " + (c.da + 1) : "Non trovato";
 }
 function segnaTrovati(el) { el.querySelectorAll(".tro").forEach((x) => x.remove()); if (!cerco) return; cerco.l.forEach((x, k) => { if (x.i === +el.dataset.i) for (const q of x.r) { const s = document.createElement("i"); s.className = "tro" + (k === cerco.k ? " qui" : ""); s.style.cssText = `left:${q.x * 100}%;top:${q.y * 100}%;width:${q.w * 100}%;height:${q.h * 100}%`; el.append(s); } }); }

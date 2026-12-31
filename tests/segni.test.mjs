@@ -92,3 +92,13 @@ test("testi: carattere, stile e colore restano nel PDF, si rileggono e sopravviv
     for (const [nome, docs, opz] of [["Unisci", [by, crea([["Tre"]])], {}], ["Estrai pagine", [by], { pagine: [0] }]]) { const r = esegui(mupdf, nome, docs.map(apriB), opz).file[0].by; assert.equal(leggiSegni(apriB(r).loadPage(0))[5].f, "Montserrat", nome); metti.forEach((o, i) => assert.ok(Math.abs(viola(apriB(r), 0, 60 + i * 65) - viola(apriB(by), 0, 60 + i * 65)) < 12, `${nome}: ${o.f} cambia aspetto`)); }
   }
 });
+
+test("scritte aggiunte sopra (Markup di Apple, Annota): entrano nel testo, nella ricerca e nei dati sensibili", async () => {
+  const { scritteSopra, testoSopra, trovaIn } = await import("../src/lib/pdf-strumenti.js"), d = apriB(crea([["Testo stampato"], ["Seconda"]])), p = d.loadPage(0);
+  let a = p.createAnnotation("FreeText"); a.setRect([60, 200, 300, 230]); a.setDefaultAppearance("Helv", 14, [1, 0, 0]); a.setContents("chiamare Mario Rossi"); a.update(); a.getObject().delete("AP");
+  a = p.createAnnotation("Text"); a.setRect([60, 100, 80, 120]); a.setContents("nota adesiva"); a.update();
+  const by = salva(d), e = apriB(by), q = e.loadPage(0);
+  assert.deepEqual(scritteSopra(q).map((x) => x.t), ["nota adesiva", "chiamare Mario Rossi"]); assert.deepEqual(testoSopra(e), ["nota adesiva\nchiamare Mario Rossi", ""]);
+  assert.match(esegui(mupdf, "Estrai testo", [apriB(by)], {}).testo, /Testo stampato\n\nnota adesiva\nchiamare Mario Rossi/); assert.equal(trovaIn(q, "mario rossi").length, 1);
+  const t = cercaSegreti(q, { dati: ["Nome e cognome"] }); assert.deepEqual(t.map((x) => x.txt), ["Mario Rossi"]); assert.ok(t[0].r[0][1] < 205 && t[0].r[0][3] > 225, "il riquadro copre la scritta");
+});

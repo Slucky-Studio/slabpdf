@@ -6,8 +6,14 @@ const testi = new Map(), coda = [], OCCUPATE = ["alli", "cam", "rev", "bor", "go
 let A, cambiato = () => {}, ora = null, gira = false, riposo;
 const dormi = (ms) => new Promise((r) => setTimeout(r, ms)), vuoto = (t) => !t || !t.some((x) => x.trim());
 export const attiva = () => mem.get("leggi", true);
-/** { t: [testo per pagina], m: "pdf" | "leggero" | "preciso" | "errore", solo: 1 se il testo non sta nel PDF } */
+/** { t: [testo per pagina], n: [scritte aggiunte sopra, per pagina], m: "pdf" | "leggero" | "preciso" | "errore", solo: 1 se il testo non sta nel PDF } */
 export const testoDoc = (d) => testi.get(d.id);
+const conSopra = (t, n) => (n?.trim() ? `${t.trim()}${t.trim() ? "\n\n" : ""}${n}` : t);
+/** Il testo di ogni pagina insieme alle scritte aggiunte sopra (Markup di Apple, Annota, moduli). */
+export const conAggiunte = (r) => (r.n?.some((x) => x) ? Array.from({ length: Math.max(r.t.length, r.n.length) }, (_, i) => conSopra(r.t[i] || "", r.n[i])) : r.t);
+const sopra = async (d) => chiedi("pdf", "sopra", [await AR.leggiFile(d.id)]).catch(() => []);
+/** Dopo Annota, e una volta per i documenti letti prima che le aggiunte si leggessero. */
+export async function aggiunte(d) { const r = testi.get(d.id); if (!r || !d.p) return; const n = await sopra(d); if (testi.get(d.id) === r) await segna(d, { ...r, n }).catch(() => {}); cambiato(); }
 export const inCorso = (d) => (ora?.d.id === d.id ? ora : coda.find((l) => l.d.id === d.id));
 export const attesi = () => coda.length + (ora ? 1 : 0);
 /** Mette in coda i documenti senza testo. I protetti restano fuori: il loro testo non deve finire in chiaro nell'archivio. */
@@ -52,7 +58,7 @@ async function lavora(l) {
       if (inf.intoccabile) solo = 1; // il testo resta solo nell'archivio dell'app
       else await AR.inFila(d.id, async () => { const f = await chiedi("pdf", "ocrScrivi", [await AR.leggiFile(d.id), fatte]); if (!resta()) throw new Error("documento eliminato"); if (f.pagine !== inf.n) throw new Error("il PDF riscritto non torna"); d.size = f.blob.size; await AR.salvaDoc(d, f.blob); A.riscritto?.(d, f.blob); }); // si rilegge il file: nel frattempo può essere stato annotato
     }
-    await segna(d, { t, m: nuove || nostre ? (nuove ? l.modo : testi.get(d.id)?.m || "leggero") : "pdf", ...(solo && { solo }) });
+    await segna(d, { t, n: await sopra(d), m: nuove || nostre ? (nuove ? l.modo : testi.get(d.id)?.m || "leggero") : "pdf", ...(solo && { solo }) });
     await AR.salvaVario(chiaveP); await AR.salvaVario("f:" + d.id);
   } finally { tess?.terminate(); chiedi("pdf", "ocrChiudi").catch(() => {}); }
 }
@@ -88,16 +94,16 @@ async function tesseract() {
   await w.setParameters({ tessedit_pageseg_mode: "3" }); return w;
 }
 /* ---- ricerca in tutti i documenti ---- */
-const piatti = new WeakMap(), pian = (r) => { let p = piatti.get(r); if (!p) piatti.set(r, (p = r.t.map((x) => piatto(x)))); return p; };
+const piatti = new WeakMap(), pian = (r) => { let p = piatti.get(r); if (!p) piatti.set(r, (p = conAggiunte(r).map((x) => piatto(x)))); return p; };
 /** Documenti che contengono la frase; se nessuna pagina la ha intera, quelli con tutte le parole nella stessa pagina. */
 export function cercaTesti(q) {
   const k = piatto(q).s.trim(), par = k.split(" "), out = []; if (k.length < 2) return out;
   for (const d of A.docs) {
-    const r = testi.get(d.id); if (!r || vuoto(r.t)) continue; const p = pian(r), tro = (f) => p.flatMap(({ s }, i) => (f(s) ? [i] : []));
+    const r = testi.get(d.id); if (!r || vuoto(conAggiunte(r))) continue; const p = pian(r), tro = (f) => p.flatMap(({ s }, i) => (f(s) ? [i] : []));
     let pag = tro((s) => s.includes(k)), chi = k; const intera = !!pag.length; if (!intera && par.length > 1) { pag = tro((s) => par.every((x) => s.includes(x))); chi = par.reduce((a, b) => (b.length > a.length ? b : a)); }
-    if (!pag.length) continue; const { s, da } = p[pag[0]], o = r.t[pag[0]], a = s.indexOf(chi), i = da[a], f = da[a + chi.length] ?? o.length; let su = Math.max(0, i - 28); if (su) su = Math.min(i, o.indexOf(" ", su) + 1 || su);
+    if (!pag.length) continue; const { s, da } = p[pag[0]], o = conAggiunte(r)[pag[0]], a = s.indexOf(chi), i = da[a], f = da[a + chi.length] ?? o.length; let su = Math.max(0, i - 28); if (su) su = Math.min(i, o.indexOf(" ", su) + 1 || su);
     out.push({ d, pag, intera, prima: (su ? "…" : "") + o.slice(su, i), trovato: o.slice(i, f), dopo: o.slice(f, f + 60) });
   }
   return out.sort((a, b) => b.intera - a.intera);
 }
-export async function avviaOcr(app, f) { A = app; cambiato = f; for (const [k, r] of await AR.testiSalvati()) testi.set(k, r); setTimeout(controlla, 2500); }
+export async function avviaOcr(app, f) { A = app; cambiato = f; for (const [k, r] of await AR.testiSalvati()) testi.set(k, r); setTimeout(controlla, 2500); setTimeout(async () => { for (const d of [...A.docs]) if (testi.get(d.id) && !testi.get(d.id).n) { await libero(); await aggiunte(d); } }, 6000); }
