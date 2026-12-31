@@ -288,11 +288,53 @@ const GRUPPI = [["Persona", ["Nome e cognome", "Indirizzo", "Data e luogo di nas
 function cercaParola() {
   apri("Oscura una parola", `<p class="nota2">Segna tutti i punti in cui compare, in ogni pagina. Poi controlli prima di confermare.</p><input class="scrivi" id="sq" autocomplete="off" autocapitalize="off" maxlength="80" aria-label="Parola o frase"><button class="pieno grande" id="sqok" style="margin-top:14px">Cerca</button><div id="sris"></div>`, () => { $("#sqok").onclick = () => { const q = $("#sq").value.trim(); if (q.length < 2) return nota("Scrivi almeno 2 lettere"); $("#sq").blur(); cerca({ q }); }; $("#sq").focus(); });
 }
+/** I tipi di dati da cercare, da accendere e spegnere: la scelta resta per la volta dopo. */
+export const tipiDati = () => { const spenti = mem.get("datiNo") || []; return GRUPPI.map(([n, l]) => `<div class="gruppo">${n}</div><div class="tipi">${l.map((t) => `<button class="lastra" role="switch" data-tp="${t}" aria-checked="${!spenti.includes(t)}"><span class="tic">${u("ok")}</span>${t}</button>`).join("")}</div>`).join(""); };
+export const legaTipi = (f) => f.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); mem.set("datiNo", [...f.querySelectorAll("[data-tp][aria-checked=false]")].map((x) => x.dataset.tp)); }));
+const tipiAccesi = (f) => [...f.querySelectorAll("[data-tp][aria-checked=true]")].map((b) => b.dataset.tp);
+const nuovoGruppo = () => Date.now().toString(36) + ++serie;
+/** Crea la copia oscurata accanto all'originale e ricorda da dove viene, per poterla rifare. */
+async function nuovaCopia(d, segni) {
+  const l = Object.fromEntries(segni.map((x, i) => [i, x]).filter(([, x]) => x.length).map(([i, x]) => [i, x.map((o) => (o.r ? { r: o.r } : { l: o.l, s: o.s }))])), segreti = [...new Set(segni.flat().map((o) => o.txt).filter(Boolean))];
+  const r = await chiedi("pdf", "segnaOscura", [await AR.leggiFile(d.id), l, segreti]), nuovo = await A.aggiungiPdf(`${d.n} (oscurato)`, r.blob, { c: d.c });
+  nuovo.osc = 1; await AR.cambiaDoc(nuovo); await AR.salvaVario("m:" + nuovo.id, { da: d.id, segni }); return { r, nuovo, segreti };
+}
+/** Oscura più documenti insieme: una ricerca sola, un elenco da controllare, poi una copia per ognuno. `f`: dove stanno i tipi; `es`: dove va l'esito. */
+export async function oscuraTanti(docs, f, es, b) {
+  const dati = tipiAccesi(f), q = f.querySelector("#oqp").value.trim(); if (!dati.length && q.length < 2) return nota("Accendi almeno un tipo o scrivi una parola");
+  const lavora = (t) => (es.innerHTML = `<div class="lastra campo"><b style="margin:0"><span class="attesa"></span>${t}</b></div>`), saltati = [], cieche = [], gruppi = new Map(), righe = (l) => l.map(([n, t]) => `<div class="voce"><div><b>${esc(n)}</b><small>${esc(t)}</small></div></div>`).join("");
+  b.disabled = true; lavora("Cerco"); b.scrollIntoView({ block: "end", behavior: "smooth" });
+  for (const [i, d] of docs.entries()) try {
+    const dove = `File ${i + 1} di ${docs.length}: ${esc(d.n)}`; lavora(dove); if (!d.p) throw new Error("protetto da password: togli prima la password con Sblocca");
+    const cerca = async () => { const by = await AR.leggiFile(d.id), l = []; if (dati.length) l.push(await chiedi("pdf", "segnaCerca", [by, { dati }])); if (q.length > 1) l.push(await chiedi("pdf", "segnaCerca", [by, { q }])); return { trovati: l.flatMap((x) => x.trovati), senzaTesto: l[0].senzaTesto }; };
+    let r = await cerca();
+    // una scansione mai letta si legge prima: senza testo la ricerca non vede niente
+    if (r.senzaTesto.length && !(OCR.testoDoc(d) && OCR.testoDoc(d).m !== "errore")) { await A.leggiTesto(d, "leggero", (l) => lavora(`${dove}. Leggo la pagina ${l.i + 1} di ${l.n}`)); r = await cerca(); }
+    if (r.senzaTesto.length) cieche.push([d.n, `Pagina ${r.senzaTesto.map((x) => x + 1).join(", ")}`]);
+    for (const x of r.trovati) { const k = x.tipo + "|" + x.txt.replace(/\s/g, "").toLowerCase(), g = gruppi.get(k) || gruppi.set(k, { tipo: x.tipo, txt: x.txt, l: [], si: true }).get(k); g.l.push({ ...x, d }); }
+  } catch (e) { saltati.push([d.n, e.message]); }
+  b.disabled = false; if (!es.isConnected) return;
+  const ordine = ["Parola", ...GRUPPI.flatMap((x) => x[1])], g = [...gruppi.values()].sort((x, y) => ordine.indexOf(x.tipo) - ordine.indexOf(y.tipo)), avvisi = (saltati.length ? `<div class="gruppo">Saltati</div><div class="lastra lista">${righe(saltati)}</div>` : "") + (cieche.length ? `<div class="gruppo">Pagine senza testo: controllale a occhio</div><div class="lastra lista">${righe(cieche)}</div>` : "");
+  es.innerHTML = (g.length ? `<div class="gruppo">Trovati: togli la spunta a quello che vuoi lasciare</div><div class="lastra lista">${g.map((z, i) => { const n = new Set(z.l.map((x) => x.d.id)).size; return `<button class="voce" role="checkbox" data-g="${i}" aria-checked="true" aria-pressed="true"><div><b>${esc(z.txt)}</b><small>${z.tipo === "Parola" ? "" : z.tipo + ", "}${z.l.length === 1 ? "1 volta" : z.l.length + " volte"}, ${n === 1 ? "in " + esc(z.l[0].d.n) : `in ${n} file`}</small></div><span class="tic">${u("ok")}</span></button>`; }).join("")}</div>` : '<div class="lastra campo"><b style="margin:0">Non ho trovato niente da oscurare.</b></div>') + avvisi + (g.length ? '<button class="pieno grande" id="ocrea" style="margin-top:14px"></button><p class="nota2" style="margin-top:12px">Le pagine toccate diventano immagini. Gli originali restano come sono.</p>' : "");
+  es.scrollIntoView({ behavior: "smooth", block: "start" }); if (!g.length) return;
+  const crea = $("#ocrea"), quali = () => docs.filter((d) => g.some((z) => z.si && z.l.some((x) => x.d === d))), conta = () => { const n = quali().length; crea.textContent = n === 1 ? "Crea 1 copia oscurata" : `Crea ${n} copie oscurate`; crea.disabled = !n; }; conta();
+  es.querySelectorAll("[data-g]").forEach((x) => (x.onclick = () => { const z = g[+x.dataset.g]; z.si = !z.si; x.setAttribute("aria-checked", z.si); x.setAttribute("aria-pressed", z.si); conta(); }));
+  crea.onclick = () => OCR.inPausa(async () => {
+    const l = quali(), fatti = [], persi = [], resti = []; b.disabled = true;
+    for (const [i, d] of l.entries()) try {
+      lavora(`Oscuro ${i + 1} di ${l.length}: ${esc(d.n)}`); const segni = Array.from({ length: d.p }, () => []);
+      for (const z of g) if (z.si) for (const x of z.l) if (x.d === d) { const gr = nuovoGruppo(); for (const r of x.r) segni[x.pag].push({ r, txt: z.txt, tipo: z.tipo, g: gr }); }
+      const { r, nuovo, segreti } = await nuovaCopia(d, segni); fatti.push(nuovo);
+      for (const x of r.restano) resti.push([x.txt, `Ancora in ${nuovo.n}, pagina ${x.pagine.map((p) => p + 1).join(", ")}`]);
+      for (const t of segreti) if (piatto(nuovo.n).s.includes(piatto(t).s)) resti.push([t, `È nel nome del documento «${nuovo.n}»: rinominalo prima di inviarlo`]);
+    } catch (e) { persi.push([d.n, e.message]); }
+    b.disabled = false; const soli = docs.filter((d) => !l.includes(d) && !saltati.some((x) => x[0] === d.n)).map((d) => [d.n, "Niente da oscurare: nessuna copia"]), via = [...saltati, ...persi, ...soli]; nota(fatti.length === 1 ? "1 copia oscurata pronta" : `${fatti.length} copie oscurate pronte`); if (!es.isConnected) return;
+    es.innerHTML = `${resti.length ? `<div class="gruppo">Attenzione</div><div class="lastra lista">${righe(resti)}</div>` : ""}${fatti.length ? `<div class="lastra el"><header><h2>Fatto</h2></header>${fatti.map((d) => A.rigaDoc(d)).join("")}</div>` : ""}${via.length ? `<div class="gruppo">Saltati</div><div class="lastra lista">${righe(via)}</div>` : ""}<p class="nota2" style="margin-top:12px">Apri ogni copia e sfoglia le pagine prima di inviarla. Per scoprire qualcosa: menu del documento, «Ripristina parti oscurate».</p>`; es.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
 function cercaDati() {
-  const spenti = mem.get("datiNo") || [];
-  apri("Dati sensibili", `<p class="nota2">Cerca in tutte le pagine. Poi decidi tu cosa oscurare.</p>${GRUPPI.map(([n, l]) => `<div class="gruppo">${n}</div><div class="tipi">${l.map((t) => `<button class="lastra" role="switch" data-tp="${t}" aria-checked="${!spenti.includes(t)}"><span class="tic">${u("ok")}</span>${t}</button>`).join("")}</div>`).join("")}<button class="pieno grande" id="sqok">Cerca</button><div id="sris"></div>`, (f) => {
-    f.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); mem.set("datiNo", $$("#fb [data-tp][aria-checked=false]").map((x) => x.dataset.tp)); }));
-    $("#sqok").onclick = () => { const dati = $$("#fb [data-tp][aria-checked=true]").map((b) => b.dataset.tp); dati.length ? cerca({ dati }) : nota("Accendine almeno uno"); };
+  apri("Dati sensibili", `<p class="nota2">Cerca in tutte le pagine. Poi decidi tu cosa oscurare.</p>${tipiDati()}<button class="pieno grande" id="sqok">Cerca</button><div id="sris"></div>`, (f) => {
+    legaTipi(f); $("#sqok").onclick = () => { const dati = tipiAccesi(f); dati.length ? cerca({ dati }) : nota("Accendine almeno uno"); };
   });
 }
 async function cerca(cosa) {
@@ -307,7 +349,7 @@ async function cerca(cosa) {
     out.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const z = g[+b.dataset.g]; z.si = !z.si; b.setAttribute("aria-checked", z.si); b.setAttribute("aria-pressed", z.si); }));
     if ($("#sleggi")) $("#sleggi").onclick = async (e) => { const b = e.currentTarget; b.disabled = true; try { await A.leggiTesto(s.d, "leggero", (l) => (b.textContent = `Leggo la pagina ${l.i + 1} di ${l.n}`)); if (S === s && out.isConnected) cerca(cosa); } catch (x) { nota("Lettura non riuscita: " + x.message); b.disabled = false; } };
     if ($("#ssegna")) $("#ssegna").onclick = () => {
-      const nuovi = g.filter((z) => z.si).flatMap((z) => z.l.flatMap((x) => { const gr = Date.now().toString(36) + ++serie; return x.r.map((q) => ({ pag: x.pag, r: q, txt: z.txt, tipo: z.tipo, g: gr })); }))
+      const nuovi = g.filter((z) => z.si).flatMap((z) => z.l.flatMap((x) => { const gr = nuovoGruppo(); return x.r.map((q) => ({ pag: x.pag, r: q, txt: z.txt, tipo: z.tipo, g: gr })); }))
         .filter((x) => !s.segni[x.pag].some((o) => o.r && o.txt === x.txt && Math.abs(o.r[0] - x.r[0]) < 1 && Math.abs(o.r[1] - x.r[1]) < 1));
       chiudi(); if (!nuovi.length) return nota("Erano già segnati");
       cambia(() => { for (const { pag, ...o } of nuovi) s.segni[pag].push({ ...o, id: ++serie }); });
@@ -371,11 +413,10 @@ function crea() {
     $("#screa").onclick = async () => {
       chiudi(); const b = $("#sfatto"); b.disabled = true; b.textContent = "Oscuro le pagine";
       try {
-        const segni = Object.fromEntries(l.map(([i, x]) => [i, x.map((o) => (o.r ? { r: o.r } : { l: o.l, s: o.s }))])), segreti = [...new Set(s.segni.flat().map((o) => o.txt).filter(Boolean))];
-        const r = await chiedi("pdf", "segnaOscura", [await AR.leggiFile(s.d.id), segni, segreti]); let nuovo = s.per && A.docs.includes(s.per) ? s.per : null;
-        if (nuovo) await AR.inFila(nuovo.id, async () => { OCR.dimentica(nuovo.id); await AR.salvaVario("o:" + nuovo.id); nuovo.p = r.pagine; await A.sostituisci(nuovo, r.blob); }), OCR.controlla();
-        else { nuovo = await A.aggiungiPdf(`${s.d.n} (oscurato)`, r.blob, { c: s.d.c }); nuovo.osc = 1; await AR.cambiaDoc(nuovo); }
-        await AR.salvaVario("m:" + nuovo.id, { da: s.d.id, segni: s.segni }); await AR.salvaVario(chiave("oscura", s.per || s.d)); if (S !== s) return nota("Copia oscurata salvata: " + nuovo.n);
+        let nuovo = s.per && A.docs.includes(s.per) ? s.per : null, r, segreti;
+        if (nuovo) { const segni = Object.fromEntries(l.map(([i, x]) => [i, x.map((o) => (o.r ? { r: o.r } : { l: o.l, s: o.s }))])); segreti = [...new Set(s.segni.flat().map((o) => o.txt).filter(Boolean))]; r = await chiedi("pdf", "segnaOscura", [await AR.leggiFile(s.d.id), segni, segreti]); await AR.inFila(nuovo.id, async () => { OCR.dimentica(nuovo.id); await AR.salvaVario("o:" + nuovo.id); nuovo.p = r.pagine; await A.sostituisci(nuovo, r.blob); }); await AR.salvaVario("m:" + nuovo.id, { da: s.d.id, segni: s.segni }); OCR.controlla(); }
+        else ({ r, nuovo, segreti } = await nuovaCopia(s.d, s.segni));
+        await AR.salvaVario(chiave("oscura", s.per || s.d)); if (S !== s) return nota("Copia oscurata salvata: " + nuovo.n);
         s.fatto = 1; ui.indietro(); A.apriDoc(nuovo); esito(r, segreti, nuovo);
       } catch (e) { b.disabled = false; disegna(); apri("Copia non creata", `<p class="nota2">${esc(e.message)}.</p>`); }
     };

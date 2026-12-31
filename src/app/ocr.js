@@ -28,8 +28,11 @@ async function parti() {
   finally { gira = false; ora = null; riposo = setTimeout(() => spegni("ocr"), 15000); cambiato(); }
 }
 const segna = async (d, r) => { testi.set(d.id, r); await AR.salvaVario("o:" + d.id, r); };
+let pause = 0;
+/** Durante un lavoro pesante la lettura in sottofondo aspetta: due motori insieme possono finire la memoria del telefono. Quella chiesta a mano va avanti. */
+export async function inPausa(f) { pause++; try { return await f(); } finally { pause--; } }
 /** Aspetta che lo schermo sia libero. Intanto il motore si spegne: la memoria serve alla fotocamera. */
-async function libero() { let s; while (OCCUPATE.includes(ui.qui) || document.hidden) { if (!s && !document.hidden) { s = 1; spegni("ocr"); } await dormi(700); } }
+async function libero() { let s; while (OCCUPATE.includes(ui.qui) || document.hidden || ((pause || ui.qui === "segna") && !ora?.ok)) { if (!s && !document.hidden) { s = 1; spegni("ocr"); } await dormi(700); } }
 async function lavora(l) {
   const { d } = l, resta = () => A.docs.includes(d); await libero(); if (!resta()) throw new Error("documento eliminato");
   const prima = mem.get("leggo"), blob = await AR.leggiFile(d.id), chiaveP = "p:" + d.id;

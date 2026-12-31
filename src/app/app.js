@@ -46,7 +46,7 @@ let doc, file, giroL = 0, zoom = 1, oss, pagine = 0, cerco = null; // cerco: { q
 async function apriDoc(d, q, da = 0) { doc = d; file = null; cerco = q ? { q, da, l: [], k: 0 } : null; ui.vai("ed"); mostraDoc(); }
 const titolo = () => { $("#edt").innerHTML = esc(doc.n) + u("matita"); };
 $("#edt").onclick = () => rinominaDoc(doc);
-let suUfficio; A.scegliUfficio = (est, f) => { suUfficio = f; $("#fuff").accept = est + (est === ".docx" ? ",application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ",application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); $("#fuff").click(); }; A.testoLetto = (d) => OCR.testoDoc(d);
+let suUfficio; A.scegliUfficio = (est, f) => { suUfficio = f; $("#fuff").accept = est + (est === ".docx" ? ",application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ",application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); $("#fuff").click(); }; A.testoLetto = (d) => OCR.testoDoc(d); A.inPausa = OCR.inPausa;
 A.leggiTesto = (d, modo, avanza) => { let v = 1; const giro = () => { if (!v) return; const l = OCR.inCorso(d); if (l) avanza(l); setTimeout(giro, 300); }; giro(); return OCR.leggi(d, modo).finally(() => (v = 0)); };
 A.testoIntero = (r) => { const t = r ? OCR.conAggiunte(r) : []; return t.join("").trim() ? t.map((x, i) => (t.length > 1 ? `Pagina ${i + 1}\n\n${x}` : x)).join("\n\n\n") : ""; };
 A.riscritto = (d, blob) => { if (d === doc && file) file = new File([blob], nomeFile(d.n) + ".pdf", { type: "application/pdf" }); riletto(d).catch(() => {}); };

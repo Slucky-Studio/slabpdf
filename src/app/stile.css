@@ -331,3 +331,4 @@ textarea.scrivi.alta{height:auto;padding:12px 14px;resize:none;font:inherit;font
 /* dati sensibili: tipi da cercare; ripristino delle parti oscurate */
 .tipi{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:4px}.tipi button{display:flex;align-items:center;gap:9px;min-height:48px;padding:8px 11px;border-radius:15px;text-align:left;font-size:14px;font-weight:600;line-height:1.2}.tipi [aria-checked=false]{opacity:.55}.tipi [aria-checked=false] .tic svg{opacity:0}
 #sscopri{display:flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 15px;margin:6px auto 0;border-radius:19px;font-weight:650;font-size:14px}#sscopri[hidden]{display:none}#sscopri svg{width:18px;height:18px}
+.due-link{display:flex;gap:16px;align-items:center}#oqp{width:100%}
