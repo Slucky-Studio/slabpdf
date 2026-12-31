@@ -14,3 +14,12 @@ test("Documento nuovo: il PDF ha il testo, va a capo e continua su più pagine",
   const t = Array.from({ length: r.pagine }, (_, i) => d.loadPage(i).toStructuredText().asText()).join("\n");
   for (const s of ["Spesa di casa", "perché no, 12 €.", "• latte", "2.", "secondo", "Riga numero 69"]) assert.ok(t.replace(/[ \t]+/g, " ").includes(s) || t.includes(s.replace("• ", "")), s);
 });
+test("Documento nuovo: le tabulazioni incollate restano colonne", () => {
+  const r = nuovoInPdf(mupdf, ["1/2/30\t10,5", "28/11/30\t11,0", "3/4/31\t\t12,5"].map((s) => ({ k: "p", r: [z(s)] })), {}, "Colonne"), d = mupdf.Document.openDocument(r.by, "application/pdf");
+  const dove = []; let riga = [], cosa = "";
+  d.loadPage(0).toStructuredText().walk({ beginLine() { riga = []; cosa = ""; }, onChar(c, o) { cosa += c; riga.push(o[0]); }, endLine() { dove.push([cosa, riga]); } });
+  const t = dove.map((x) => x[0]).join("\n"), xDi = (n) => { for (const [s, x] of dove) if (s.includes(n)) return x[s.indexOf(n)]; };
+  assert.ok(!t.includes("3010,5"), t);
+  assert.ok(Math.abs(xDi("10,5") - xDi("11,0")) < 0.5, "stessa colonna");
+  assert.ok(xDi("12,5") > xDi("10,5") + 20, "due tabulazioni, colonna dopo");
+});
