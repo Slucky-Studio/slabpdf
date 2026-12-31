@@ -22,7 +22,7 @@ let letto; // documento aperto nel lettore
 let daLeggere; // documento aperto dalla lettura del testo, separato dal lettore
 let conf; // i due documenti messi a confronto
 const presi = new Map();
-async function prendiCaratteri(nomi) { const f = {}; for (const n of nomi) { if (miei.has(n)) { f[n] = miei.get(n); continue; } if (!presi.has(n)) { const r = await fetch(new URL(`../vendor/office/${n}.ttf`, self.location.href)).catch(() => null); if (!r?.ok) throw new Error("Mancano i caratteri: serve la rete la prima volta"); presi.set(n, new Uint8Array(await r.arrayBuffer())); } f[n] = presi.get(n); } return f; }
+async function prendiCaratteri(nomi) { const f = {}; for (const n of nomi) { if (miei.has(n)) { f[n] = miei.get(n); continue; } if (!presi.has(n)) { const via = new URL(`../vendor/office/${n}.ttf`, self.location.href), prendi = () => fetch(via).catch(() => null); let r = await prendi(); if (!r?.ok) { await new Promise((z) => setTimeout(z, 1200)); r = await prendi(); } // un intoppo di rete si riprova if (!r?.ok) throw new Error("Mancano i caratteri: serve la rete la prima volta"); presi.set(n, new Uint8Array(await r.arrayBuffer())); } f[n] = presi.get(n); } return f; }
 /** I file dei caratteri usati dai testi annotati. */
 const caratteri = async (l) => { const testi = l.filter((o) => o.t === "testo"); if (testi.length) await importati(); return prendiCaratteri(new Set(testi.map(fileDi).filter(Boolean))); };
 let archivio;
