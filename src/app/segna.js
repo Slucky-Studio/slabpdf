@@ -1,39 +1,45 @@
 // Schermata per annotare e per oscurare: la stessa pagina, con attrezzi diversi.
 import { $, $$, ui, u, esc, nota, apri, chiudi, mem, centraIn , aggiorna } from "./ui.js";
 import * as AR from "./archivio.js"; import { chiedi } from "./motori.js";
-import { seleziona } from "../lib/pdf-segni.js"; import { FONT, INTERLINEA, base, fileDi, righe } from "../lib/caratteri.js"; import * as F from "./font.js"; import { piatto } from "../lib/lettura.js";
+import { seleziona } from "../lib/pdf-segni.js"; import { FONT, INTERLINEA, base, fileDi, righe } from "../lib/caratteri.js"; import * as F from "./font.js"; import { piatto } from "../lib/lettura.js"; import * as OCR from "./ocr.js";
 let A; export const collegaSegna = (app) => (A = app);
 
 const ATTREZZI = {
   annota: [["evid", "evid", "Evidenzia"], ["sott", "sott", "Sottolinea"], ["barra", "barrato", "Barra"], ["disegno", "matita", "Disegna"], ["testo", "testo", "Testo"], ["nota", "appunto", "Nota"]],
-  oscura: [["rett", "riquadro", "Riquadro"], ["penna", "oscura", "Pennarello"], ["parola", "cerca", "Parola"], ["dati", "dati", "Dati tipici"]],
+  oscura: [["rett", "riquadro", "Riquadro"], ["penna", "oscura", "Pennarello"], ["parola", "cerca", "Parola"], ["dati", "dati", "Dati sensibili"]],
 };
 export const CHIARI = [[1, 0.85, 0], [0.45, 0.9, 0.45], [1, 0.55, 0.75], [0.45, 0.8, 1]], VIVI = [[0.06, 0.07, 0.1], [0.85, 0.12, 0.14], [0.05, 0.35, 0.85], [0.05, 0.55, 0.25], [0.95, 0.5, 0]];
 const ARCO = "conic-gradient(#f33,#fb0,#3c3,#0cc,#36f,#c3f,#f33)", esa = (c) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join(""), daEsa = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const css = (c) => `rgb(${c.map((v) => Math.round(v * 255))})`, copia = (x) => JSON.parse(JSON.stringify(x));
 let S = null, giro = 0, serie = 0;
 
-/** Apre il documento per annotarlo ("annota") o per oscurarne delle parti ("oscura"). */
-export async function segna(d, modo) {
+/** Dalla copia oscurata: riapre l'originale con gli stessi segni, da togliere con un tocco. Nella copia i dati non ci sono. */
+export async function ripristina(c) {
+  const r = await AR.leggiVario("m:" + c.id).catch(() => 0), d = r && A.docs.find((x) => x.id === r.da);
+  if (!d) return apri("Non si può ripristinare", `<p class="nota2">Nella copia i dati oscurati non ci sono: si recuperano solo dall'originale, che ${r ? "è stato eliminato. Se è ancora fra gli Eliminati di recente, ripristinalo e riprova" : "non risulta più su questo telefono"}.</p>`);
+  return segna(d, "oscura", { doc: c, segni: r.segni });
+}
+/** Apre il documento per annotarlo ("annota") o per oscurarne delle parti ("oscura"). `per`: la copia oscurata da rifare, coi suoi segni. */
+export async function segna(d, modo, per) {
   if (!d) return nota("Scegli un documento");
   if (!d.p) return nota("Il documento è protetto: togli prima la password con Sblocca");
   const io = ++giro; S = null; $("#stela").width = 0; ui.vai("segna"); $("#stit").textContent = modo === "annota" ? "Annota" : "Oscura"; $("#spag").textContent = "Apro il documento"; $("#ssvg").innerHTML = $("#sevid").innerHTML = ""; $("#scarta").hidden = true; $("#slente").hidden = true; $("#sopz").innerHTML = $("#satt").innerHTML = "";
-  $("#sfatto").textContent = modo === "annota" ? "Fatto" : "Crea copia oscurata"; $("#sfatto").disabled = true;
+  $("#sfatto").textContent = modo === "annota" ? "Fatto" : per ? "Aggiorna la copia" : "Crea copia oscurata"; $("#sfatto").disabled = true;
   try {
     const r = await chiedi("pdf", "segnaApri", [await AR.leggiFile(d.id)]); if (io !== giro) return;
-    const orig = r.pagine.map((p) => p.segni.map((o) => o.k)), bozza = await AR.leggiVario(chiave(modo, d)).catch(() => 0); if (io !== giro) return;
+    const orig = r.pagine.map((p) => p.segni.map((o) => o.k)), bozza = await AR.leggiVario(chiave(modo, per?.doc || d)).catch(() => 0); if (io !== giro) return;
     // la bozza vale solo se il documento ha ancora le annotazioni da cui era partita
     const vale = bozza && (modo === "oscura" || JSON.stringify(bozza.orig) === JSON.stringify(orig));
-    const segni = vale ? bozza.segni : r.pagine.map((p) => (modo === "annota" ? p.segni : []));
+    const segni = vale ? bozza.segni : r.pagine.map((p, i) => (modo === "annota" ? p.segni : copia(per?.segni[i] || [])));
     segni.flat().forEach((o) => (o.id = ++serie));
-    S = { d, modo, fermo: r.fermo, b: r.pagine.map((p) => p.b), orig, segni, pag: 0, prima: [], dopo: [], usa: modo !== "annota" ? "rett" : ATTREZZI.annota.some((x) => x[0] === mem.get("segna")) ? mem.get("segna") : "evid", col: { evid: CHIARI[0], sott: VIVI[1], barra: VIVI[1], disegno: VIVI[1], ...mem.get("tinte") }, s: { disegno: 3, penna: 18, ...mem.get("spessori") }, sel: null, z: 1, tx: 0, ty: 0, parole: {}, fatto: 0 };
-    $("#scarta").hidden = false; $("#sfatto").disabled = false; attrezzi(); await pagina(Math.min(A.paginaAperta?.(d) || 0, S.b.length - 1));
+    S = { d, modo, per: per?.doc, fermo: r.fermo, b: r.pagine.map((p) => p.b), orig, segni, pag: 0, prima: [], dopo: [], usa: modo !== "annota" ? "rett" : ATTREZZI.annota.some((x) => x[0] === mem.get("segna")) ? mem.get("segna") : "evid", col: { evid: CHIARI[0], sott: VIVI[1], barra: VIVI[1], disegno: VIVI[1], ...mem.get("tinte") }, s: { disegno: 3, penna: 18, ...mem.get("spessori") }, sel: null, z: 1, tx: 0, ty: 0, parole: {}, fatto: 0 };
+    $("#scarta").hidden = false; $("#sfatto").disabled = false; attrezzi(); await pagina(Math.min(A.paginaAperta?.(per?.doc || d) || 0, S.b.length - 1));
     if (vale && segni.some((l) => l.length)) nota(modo === "oscura" ? "Ritrovo i segni di prima" : "Ritrovo le modifiche non salvate");
   } catch (e) { if (io === giro) $("#spag").textContent = "Non si apre: " + e.message; }
 }
 const chiave = (modo, d) => (modo === "annota" ? "a:" : "r:") + d.id;
 /** Le modifiche restano da parte finché non sono salvate: se iOS chiude l'app non si perdono. */
-const bozza = (s = S) => AR.salvaVario(chiave(s.modo, s.d), s.prima.length ? { segni: s.segni, orig: s.orig } : undefined).catch(() => {});
+const bozza = (s = S) => AR.salvaVario(chiave(s.modo, s.per || s.d), s.prima.length ? { segni: s.segni, orig: s.orig } : undefined).catch(() => {});
 
 /* ---- pagina, ingrandimento ---- */
 async function pagina(i) {
@@ -88,7 +94,7 @@ function disegna(bozzetto) {
   let h = tutti.filter((o) => !sotto(o)).map(svg).join("");
   if (sel) { const [x0, y0, x1, y1] = ingombro(sel), m = 4 * perPunto(); h += rett([x0 - m, y0 - m, x1 + m, y1 + m], `fill="none" stroke="#0a6bd6" stroke-width="${2 * perPunto()}" stroke-dasharray="${6 * perPunto()}"`); }
   $("#ssvg").innerHTML = h; $("#sindietro").disabled = !S.prima.length; $("#savanti").disabled = !S.dopo.length;
-  if (S.modo === "oscura") { const n = S.segni.flat().length; $("#sfatto").textContent = n ? `Crea copia oscurata (${n === 1 ? "1 segno" : n + " segni"})` : "Crea copia oscurata"; $("#sfatto").disabled = !n; }
+  if (S.modo === "oscura") { const n = S.segni.flat().length; const t = S.per ? "Aggiorna la copia" : "Crea copia oscurata"; $("#sfatto").textContent = n ? `${t} (${n === 1 ? "1 segno" : n + " segni"})` : S.per ? "Apri l'originale" : t; $("#sfatto").disabled = !n && !S.per; if ($("#sscopri")) $("#sscopri").hidden = !n; }
 }
 /** Ogni cambiamento passa di qui, così si può annullare. */
 function cambia(f, s = S) { s.prima.push(copia(s.segni)); if (s.prima.length > 80) s.prima.shift(); s.dopo = []; f(s.segni[s.pag]); if (s === S) { disegna(); opzioni(); } bozza(s); }
@@ -143,7 +149,8 @@ function su(e) {
   if (!S || !dita.delete(e.pointerId)) return; $("#slente").hidden = true;
   if (pizzico) { if (!dita.size) { pizzico = null; dipingi(); disegna(); } return; }
   const a = az; if (!a) return; if (e.type === "pointercancel") { az = null; return disegna(); }
-  if (a.t === "tratto") { const o = nuovoTratto(); o.id = ++serie; cambia((l) => l.push(o)); }
+  if (S.modo === "oscura" && !a.mosso && (a.t === "rett" || a.t === "tratto") && scopri(a.p)); // un tocco sul nero lo toglie
+  else if (a.t === "tratto") { const o = nuovoTratto(); o.id = ++serie; cambia((l) => l.push(o)); }
   else if (a.t === "rett") { const o = scelto(); if (o.r[2] - o.r[0] > 3 && o.r[3] - o.r[1] > 3) { o.id = ++serie; cambia((l) => l.push(o)); } else if (!a.mosso) scegli(a); else disegna(); }
   else if (a.t === "sel" && !a.mosso && scegli(a, true)); // un tocco su un segno lo sceglie
   else if (a.t === "sel") { const o = scelto(); if (o) { o.id = ++serie; cambia((l) => l.push(o)); } else disegna(); }
@@ -151,6 +158,11 @@ function su(e) {
   else if (a.t === "muovi" && a.era && !a.preso && (a.o.t === "testo" || a.o.t === "nota")) scrivi(a.o.t, a.p, S.segni[S.pag].find((z) => z.id === a.o.id)); // già scelto: un altro tocco lo apre
   else if (a.t === "tocco" && !a.mosso && !a.lascia && !scegli(a, true)) scrivi(S.usa, a.p);
   az = null;
+}
+/** Ripristina quello che c'è sotto il dito: tutto il dato, anche se è su più righe. */
+function scopri(p) {
+  const su = S.segni[S.pag], o = [...su].reverse().find((z) => colpito(z, p, 6 * perPunto())); if (!o) return false; const via = su.filter((z) => z === o || colpito(z, p, 0)), id = via.map((z) => z.id), g = via.map((z) => z.g).filter(Boolean); navigator.vibrate?.(10);
+  cambia(() => { S.segni[S.pag] = S.segni[S.pag].filter((z) => !id.includes(z.id) && !g.includes(z.g)); }); nota("Ripristinato"); return true;
 }
 /** Un tocco sopra un segno lo sceglie: poi si trascina, si cambia di colore o si elimina. */
 function scegli(a, zitto) { const o = [...S.segni[S.pag]].reverse().find((z) => colpito(z, a.p, 6 * perPunto())); if (o) { S.sel = o.id; opzioni(); } if (o || !zitto) disegna(); return !!o; }
@@ -272,13 +284,14 @@ function scrivi(tipo, p, o) {
 }
 
 /* ---- cerca cosa oscurare ---- */
-const TIPICI = ["Codice fiscale", "IBAN", "Telefono", "Email"];
+const GRUPPI = [["Persona", ["Nome e cognome", "Indirizzo", "Data e luogo di nascita", "Codice fiscale"]], ["Contatti", ["Telefono", "Email"]], ["Denaro", ["IBAN", "Carta di pagamento", "Partita IVA"]], ["Documenti e codici", ["Documento d'identità", "Tessera sanitaria", "Targa", "Codici cliente e utenza", "Password e PIN"]]];
 function cercaParola() {
   apri("Oscura una parola", `<p class="nota2">Segna tutti i punti in cui compare, in ogni pagina. Poi controlli prima di confermare.</p><input class="scrivi" id="sq" autocomplete="off" autocapitalize="off" maxlength="80" aria-label="Parola o frase"><button class="pieno grande" id="sqok" style="margin-top:14px">Cerca</button><div id="sris"></div>`, () => { $("#sqok").onclick = () => { const q = $("#sq").value.trim(); if (q.length < 2) return nota("Scrivi almeno 2 lettere"); $("#sq").blur(); cerca({ q }); }; $("#sq").focus(); });
 }
 function cercaDati() {
-  apri("Dati tipici", `<p class="nota2">Cerca in tutte le pagine. Decidi tu quali oscurare.</p><div class="lastra lista">${TIPICI.map((t) => `<button class="voce" role="switch" data-tp="${t}" aria-checked="true"><div><b>${t}</b></div><i class="levetta"></i></button>`).join("")}</div><button class="pieno grande" id="sqok">Cerca</button><div id="sris"></div>`, (f) => {
-    f.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true")));
+  const spenti = mem.get("datiNo") || [];
+  apri("Dati sensibili", `<p class="nota2">Cerca in tutte le pagine. Poi decidi tu cosa oscurare.</p>${GRUPPI.map(([n, l]) => `<div class="gruppo">${n}</div><div class="tipi">${l.map((t) => `<button class="lastra" role="switch" data-tp="${t}" aria-checked="${!spenti.includes(t)}"><span class="tic">${u("ok")}</span>${t}</button>`).join("")}</div>`).join("")}<button class="pieno grande" id="sqok">Cerca</button><div id="sris"></div>`, (f) => {
+    f.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); mem.set("datiNo", $$("#fb [data-tp][aria-checked=false]").map((x) => x.dataset.tp)); }));
     $("#sqok").onclick = () => { const dati = $$("#fb [data-tp][aria-checked=true]").map((b) => b.dataset.tp); dati.length ? cerca({ dati }) : nota("Accendine almeno uno"); };
   });
 }
@@ -287,13 +300,14 @@ async function cerca(cosa) {
   try {
     const r = await chiedi("pdf", "segnaCerca", [await AR.leggiFile(s.d.id), cosa]); if (S !== s || !out.isConnected) return;
     const gruppi = new Map(); for (const x of r.trovati) { const k = x.tipo + "|" + x.txt.replace(/\s/g, "").toLowerCase(), g = gruppi.get(k) || gruppi.set(k, { tipo: x.tipo, txt: x.txt, l: [], si: true }).get(k); g.l.push(x); }
-    const g = [...gruppi.values()], n = r.senzaTesto.length;
+    const ordine = GRUPPI.flatMap((x) => x[1]), g = [...gruppi.values()].sort((a, b) => ordine.indexOf(a.tipo) - ordine.indexOf(b.tipo)), n = r.senzaTesto.length;
     out.innerHTML = (n ? `<p class="nota2" style="margin-top:14px"><b>${n === 1 ? "1 pagina non ha" : n + " pagine non hanno"} testo letto</b>: lì la ricerca non vede niente.</p><button class="lastra grande" id="sleggi">Leggi il testo adesso</button>` : "")
       + (g.length ? `<div class="lastra lista" style="margin-top:14px">${g.map((z, i) => `<button class="voce" role="checkbox" data-g="${i}" aria-checked="true" aria-pressed="true"><div><b>${esc(z.txt)}</b><small>${z.tipo === "Parola" ? "" : z.tipo + ", "}${z.l.length === 1 ? "1 volta" : z.l.length + " volte"}, pagina ${[...new Set(z.l.map((x) => x.pag + 1))].join(", ")}</small></div><span class="tic">${u("ok")}</span></button>`).join("")}</div><button class="pieno grande" id="ssegna">Segna</button>` : '<p class="nota2" style="margin-top:14px">Non ho trovato niente. Se lo vedi sulla pagina, coprilo col riquadro o col pennarello.</p>');
+    if (cosa.dati) out.scrollIntoView({ behavior: "smooth", block: "start" }); // l'elenco dei tipi è lungo: si va ai risultati
     out.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const z = g[+b.dataset.g]; z.si = !z.si; b.setAttribute("aria-checked", z.si); b.setAttribute("aria-pressed", z.si); }));
     if ($("#sleggi")) $("#sleggi").onclick = async (e) => { const b = e.currentTarget; b.disabled = true; try { await A.leggiTesto(s.d, "leggero", (l) => (b.textContent = `Leggo la pagina ${l.i + 1} di ${l.n}`)); if (S === s && out.isConnected) cerca(cosa); } catch (x) { nota("Lettura non riuscita: " + x.message); b.disabled = false; } };
     if ($("#ssegna")) $("#ssegna").onclick = () => {
-      const nuovi = g.filter((z) => z.si).flatMap((z) => z.l.flatMap((x) => x.r.map((q) => ({ pag: x.pag, r: q, txt: z.txt, tipo: z.tipo }))))
+      const nuovi = g.filter((z) => z.si).flatMap((z) => z.l.flatMap((x) => { const gr = Date.now().toString(36) + ++serie; return x.r.map((q) => ({ pag: x.pag, r: q, txt: z.txt, tipo: z.tipo, g: gr })); }))
         .filter((x) => !s.segni[x.pag].some((o) => o.r && o.txt === x.txt && Math.abs(o.r[0] - x.r[0]) < 1 && Math.abs(o.r[1] - x.r[1]) < 1));
       chiudi(); if (!nuovi.length) return nota("Erano già segnati");
       cambia(() => { for (const { pag, ...o } of nuovi) s.segni[pag].push({ ...o, id: ++serie }); });
@@ -314,14 +328,14 @@ function opzioni() {
   if (E) return; const o = $("#sopz"), k = S.usa, sel = S.segni[S.pag].find((z) => z.id === S.sel), aiuto = (t) => `<p>${t}</p>`, lista = (t) => (t === "evid" ? CHIARI : VIVI);
   const misura = (max, min) => `<label class="misura"><b>Spessore</b><input type="range" min="${min}" max="${max}" value="${S.s[k]}" aria-label="Spessore"><em>${S.s[k]}</em></label>`;
   if (sel) {
-    const scrive = sel.t === "testo" || sel.t === "nota"; o.innerHTML = `${sel.c && !scrive ? tinte(lista(sel.t), sel.c) : ""}<div class="segm">${scrive ? '<button id="smod">Modifica</button>' : ""}<button id="svia">Elimina</button></div>`;
+    const scrive = sel.t === "testo" || sel.t === "nota"; o.innerHTML = `${sel.c && !scrive ? tinte(lista(sel.t), sel.c) : ""}<div class="segm">${scrive ? '<button id="smod">Modifica</button>' : ""}<button id="svia">${S.modo === "oscura" ? "Ripristina" : "Elimina"}</button></div>`;
     if (sel.c && !scrive) legaTinte(o, lista(sel.t), (c, vivo) => { if (!vivo) cambia((l) => { const z = l.find((q) => q.id === sel.id); if (z) { z.c = c; delete z.k; } }); });
     $("#svia").onclick = () => cambia(() => { S.segni[S.pag] = S.segni[S.pag].filter((z) => z.id !== S.sel); S.sel = null; }); if (scrive) $("#smod").onclick = () => scrivi(sel.t, sel.r, sel); return;
   }
   if (k === "evid" || k === "sott" || k === "barra") o.innerHTML = tinte(lista(k), S.col[k]);
   else if (k === "disegno") o.innerHTML = tinte(VIVI, S.col.disegno) + misura(24, 1);
-  else if (k === "penna") o.innerHTML = misura(48, 4);
-  else o.innerHTML = aiuto(k === "rett" ? "Trascina il dito sopra quello che vuoi coprire." : k === "testo" ? "Tocca dove vuoi scrivere. Un testo già messo si sposta trascinandolo." : "Tocca il punto a cui agganciare la nota.");
+  else if (S.modo === "oscura") { o.innerHTML = (k === "penna" ? misura(48, 4) : aiuto("Trascina per coprire. Tocca il nero per ripristinare.")) + `<button id="sscopri" class="lastra"${S.segni.some((l) => l.length) ? "" : " hidden"}>${u("undo")}Ripristina tutto</button>`; $("#sscopri").onclick = () => { cambia(() => { S.segni = S.segni.map(() => []); }); nota("Ripristinato tutto"); }; }
+  else o.innerHTML = aiuto(k === "testo" ? "Tocca dove vuoi scrivere. Un testo già messo si sposta trascinandolo." : "Tocca il punto a cui agganciare la nota.");
   legaTinte(o, lista(k), (c, vivo) => { S.col[k] = c; mem.set("tinte", S.col); if (!vivo) opzioni(); });
   const r = o.querySelector("input[type=range]"); if (r) r.oninput = () => { S.s[k] = +r.value; r.nextElementSibling.textContent = r.value; mem.set("spessori", S.s); };
 }
@@ -351,14 +365,16 @@ ui.esce.segna = () => {
 export async function riletto(d) { const s = S; if (!s || s.d !== d) return; await chiedi("pdf", "segnaApri", [await AR.leggiFile(d.id)]); if (S !== s) return; s.parole = {}; s.parole[s.pag] = await chiedi("pdf", "segnaParole", [s.pag]); }
 
 function crea() {
-  const s = S, l = s.segni.map((x, i) => [i, x]).filter(([, x]) => x.length), n = l.reduce((a, [, x]) => a + x.length, 0); if (!n) return;
-  apri("Creare la copia?", `<p class="nota2">${n === 1 ? "1 segno" : n + " segni"} in ${l.length === 1 ? "1 pagina" : l.length + " pagine"}. Le pagine toccate diventano immagini: il nero non si toglie più e il loro testo si rilegge da capo.</p><p class="nota2">Nella copia non ci sono titolo, autore, segnalibri, allegati e collegamenti. L'originale resta com'è, con tutti i dati.</p><button class="pieno grande" id="screa">Crea la copia</button>`, () => {
+  const s = S, l = s.segni.map((x, i) => [i, x]).filter(([, x]) => x.length), n = l.reduce((a, [, x]) => a + x.length, 0); if (!n) { if (s.per) { ui.indietro(); A.apriDoc(s.d); } return; }
+  apri(s.per ? "Aggiornare la copia?" : "Creare la copia?", `<p class="nota2">${n === 1 ? "1 segno" : n + " segni"} in ${l.length === 1 ? "1 pagina" : l.length + " pagine"}. Le pagine toccate diventano immagini: il nero non si toglie più e il loro testo si rilegge da capo.</p><p class="nota2">Nella copia non ci sono titolo, autore, segnalibri, allegati e collegamenti. L'originale resta com'è, con tutti i dati.</p><button class="pieno grande" id="screa">${s.per ? "Aggiorna la copia" : "Crea la copia"}</button>`, () => {
     $("#screa").onclick = async () => {
       chiudi(); const b = $("#sfatto"); b.disabled = true; b.textContent = "Oscuro le pagine";
       try {
         const segni = Object.fromEntries(l.map(([i, x]) => [i, x.map((o) => (o.r ? { r: o.r } : { l: o.l, s: o.s }))])), segreti = [...new Set(s.segni.flat().map((o) => o.txt).filter(Boolean))];
-        const r = await chiedi("pdf", "segnaOscura", [await AR.leggiFile(s.d.id), segni, segreti]), nuovo = await A.aggiungiPdf(`${s.d.n} (oscurato)`, r.blob, { c: s.d.c });
-        await AR.salvaVario(chiave("oscura", s.d)); if (S !== s) return nota("Copia oscurata salvata: " + nuovo.n);
+        const r = await chiedi("pdf", "segnaOscura", [await AR.leggiFile(s.d.id), segni, segreti]); let nuovo = s.per && A.docs.includes(s.per) ? s.per : null;
+        if (nuovo) await AR.inFila(nuovo.id, async () => { OCR.dimentica(nuovo.id); await AR.salvaVario("o:" + nuovo.id); nuovo.p = r.pagine; await A.sostituisci(nuovo, r.blob); }), OCR.controlla();
+        else { nuovo = await A.aggiungiPdf(`${s.d.n} (oscurato)`, r.blob, { c: s.d.c }); nuovo.osc = 1; await AR.cambiaDoc(nuovo); }
+        await AR.salvaVario("m:" + nuovo.id, { da: s.d.id, segni: s.segni }); await AR.salvaVario(chiave("oscura", s.per || s.d)); if (S !== s) return nota("Copia oscurata salvata: " + nuovo.n);
         s.fatto = 1; ui.indietro(); A.apriDoc(nuovo); esito(r, segreti, nuovo);
       } catch (e) { b.disabled = false; disegna(); apri("Copia non creata", `<p class="nota2">${esc(e.message)}.</p>`); }
     };
@@ -369,7 +385,7 @@ function esito(r, segreti, nuovo) {
   apri("Copia pronta", (r.restano.length ? `<p class="nota2"><b>Attenzione, compare ancora nella copia:</b></p><div class="lastra lista">${r.restano.map((x) => `<div class="voce"><div><b>${esc(x.txt)}</b><small>Pagina ${x.pagine.map((i) => i + 1).join(", ")}</small></div></div>`).join("")}</div>` : "")
     + (nome.length ? `<p class="nota2"><b>Il nome del documento contiene ${nome.map(esc).join(", ")}</b>: rinominalo prima di inviarlo.</p>` : "")
     + (r.noteTolte ? `<p class="nota2">${r.noteTolte === 1 ? "Ho tolto 1 nota" : `Ho tolto ${r.noteTolte} note`} che stava su una pagina oscurata o conteneva un dato cercato.</p>` : "")
-    + '<p class="nota2">Prima di inviarla sfoglia le pagine: la ricerca può non vedere scritte a mano, loghi, codici a barre o lettere lette male.</p><button class="pieno grande" data-chiudi>Ho capito</button>');
+    + '<p class="nota2">Prima di inviarla sfoglia le pagine: la ricerca può non vedere scritte a mano, loghi, codici a barre o lettere lette male.</p><p class="nota2">Hai coperto troppo? In questa app: Strumenti del documento, «Ripristina parti oscurate».</p><button class="pieno grande" data-chiudi>Ho capito</button>');
 }
 
 export function avviaSegna() {

@@ -39,7 +39,7 @@ PaddleOCR small è stato scartato: con le foto difficili fa più errori del tiny
 - Crea sempre una copia «(oscurato)»: l'originale resta com'è.
 - Le pagine toccate diventano immagini con il nero nei pixel (220 dpi, al massimo 12 MP); il testo cercabile si rilegge dall'immagine. Il file è nuovo: gli oggetti non usati si eliminano.
 - Nella copia si perdono titolo, autore, segnalibri, allegati e link; sulle pagine oscurate le annotazioni diventano fisse e le note adesive si tolgono.
-- «Parola» e «Dati tipici» vedono solo il testo: non scrittura a mano, loghi, codici a barre, e sbagliano dove sbaglia la lettura. **Controllare sempre le pagine a occhio.**
+- «Parola» e «Dati sensibili» vedono solo il testo: non scrittura a mano, loghi, codici a barre, e sbagliano dove sbaglia la lettura. **Controllare sempre le pagine a occhio.**
 - Sulle pagine non toccate resta anche ciò che è fuori dal ritaglio, e «Rileggi preciso» non le rilegge.
 
 ## Firma digitale

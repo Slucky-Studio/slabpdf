@@ -1,6 +1,6 @@
 // Annotazioni e oscuramento. Riceve `mupdf` da fuori: funziona nel worker e nei test.
 // Tutte le misure sono nei punti della pagina come la si vede (anche ruotata), origine in alto a sinistra.
-import { piatto } from "./lettura.js"; import { disegnaTesto, righe } from "./caratteri.js"; import { giro, versoPagina } from "./pdf-strumenti.js";
+import { piatto } from "./lettura.js"; import { disegnaTesto, righe } from "./caratteri.js"; import { giro, versoPagina } from "./pdf-strumenti.js"; import { CF, PERSONALI, trovaPersonali } from "./dati-personali.js";
 
 const TIPI = { Highlight: "evid", Underline: "sott", StrikeOut: "barra", Ink: "disegno", FreeText: "testo", Text: "nota" };
 const NOMI = Object.fromEntries(Object.entries(TIPI).map(([k, v]) => [v, k]));
@@ -97,9 +97,9 @@ export function seleziona(l, da, a, tol = 9) {
 }
 
 /* ---- ricerca di cosa oscurare ---- */
-const N = "[0-9O]", CFN = "[0-9LMNPQRSTUVO]";
+const N = "[0-9O]";
 export const DATI = {
-  "Codice fiscale": new RegExp(`(?<![A-Z0-9])[A-Z]{3} ?[A-Z]{3} ?${CFN}{2}[A-Z]${CFN}{2} ?[A-Z]${CFN}{3} ?[A-Z](?![A-Z0-9])`, "gi"),
+  "Codice fiscale": CF,
   IBAN: new RegExp(`(?<![A-Z0-9])(?:IT ?${N}{2} ?[A-Z](?: ?${N}){10}(?: ?[A-Z0-9]){12}|[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?)`, "gi"),
   Telefono: /(?<![A-Z0-9,])(?:(?:\+|00) ?39[ .\-/]?)?(?:3\d{2}|0\d{1,3})(?:[ .\-/]?\d){5,8}(?![A-Z0-9]|,\d)/gi,
   Email: /[\w.+-]+ ?@ ?[\w-]+(?:\.[\w-]+)+/g,
@@ -118,26 +118,31 @@ function buono(tipo, t) {
   }
   return t;
 }
-/** Cerca in una pagina. `cosa`: { q: "testo" } o { dati: ["IBAN", …] }. Il riquadro copre sempre parole intere. */
-export function cercaSegreti(p, cosa) {
-  const l = parole(p); let s = ""; const di = [];
-  l.forEach((w, i) => { if (i) { s += " "; di.push(-1); } s += w[5]; for (let j = 0; j < w[5].length; j++) di.push(i); });
-  const trovati = [], prendi = (tipo, a, b, txt) => {
-    const usate = [...new Set(di.slice(a, b).filter((i) => i >= 0))]; if (!usate.length) return;
-    // margine: nel testo riconosciuto i riquadri sono un po' più stretti delle lettere vere
-    trovati.push({ tipo, txt, r: perRiga(usate.map((i) => l[i])).map(([x0, y0, x1, y1]) => { const h = y1 - y0; return [x0 - h * 0.25, y0 - h * 0.3, x1 + h * 0.25, y1 + h * 0.15].map(r1); }) });
-  };
-  if (cosa.q !== undefined) {
-    const { s: t, da } = piatto(s), k = piatto(cosa.q).s.trim(); if (!k) return [];
-    for (let i = t.indexOf(k); i >= 0; i = t.indexOf(k, i + k.length)) { const a = da[i], b = da[i + k.length - 1] + 1; prendi("Parola", a, b, cosa.q.trim()); }
-  }
-  const presi = [];
-  for (const tipo of ["IBAN", "Codice fiscale", "Email", "Telefono"]) {
-    if (!cosa.dati?.includes(tipo)) continue; const re = new RegExp(DATI[tipo].source, DATI[tipo].flags); let m;
-    while ((m = re.exec(s))) { const t = buono(tipo, m[0]); if (!t) continue; const a = m.index, b = a + t.length; re.lastIndex = b; if (presi.some(([x, y]) => a < y && b > x)) continue; presi.push([a, b]); prendi(tipo, a, b, t); }
-  }
-  return trovati;
+/** Cerca in un documento. `cosa`: { q: "testo" } o { dati: ["IBAN", …] }. Il riquadro copre sempre parole intere. Per ogni pagina: [{ tipo, txt, r }]. */
+export function cercaTutto(pagine, cosa) {
+  const lette = pagine.map((l) => { let s = ""; const w = l.map((x) => { if (s) s += " "; const a = s.length; s += x[5]; return { t: x[5], a, b: s.length, riga: x[4] }; }); return { s, w, l }; });
+  const personali = cosa.dati ? trovaPersonali(lette, cosa.dati) : [];
+  return lette.map(({ s, w, l }, i) => {
+    const trovati = [], prendi = (tipo, a, b, txt) => {
+      const usate = l.filter((_, k) => w[k].a < b && w[k].b > a); if (!usate.length) return;
+      // margine: nel testo riconosciuto i riquadri sono un po' più stretti delle lettere vere
+      trovati.push({ tipo, txt, r: perRiga(usate).map(([x0, y0, x1, y1]) => { const h = y1 - y0; return [x0 - h * 0.25, y0 - h * 0.3, x1 + h * 0.25, y1 + h * 0.15].map(r1); }) });
+    };
+    if (cosa.q !== undefined) {
+      const { s: t, da } = piatto(s), k = piatto(cosa.q).s.trim(); if (!k) return [];
+      for (let j = t.indexOf(k); j >= 0; j = t.indexOf(k, j + k.length)) prendi("Parola", da[j], da[j + k.length - 1] + 1, cosa.q.trim());
+    }
+    if (!cosa.dati) return trovati;
+    const presi = [], metti = (tipo, a, b, txt) => { presi.push([a, b]); prendi(tipo, a, b, txt); }, tocca = (a, b) => presi.some(([x, y]) => a < y && b > x);
+    const schema = (tipo) => { if (!cosa.dati.includes(tipo)) return; const re = new RegExp(DATI[tipo].source, DATI[tipo].flags); let m; while ((m = re.exec(s))) { const t = buono(tipo, m[0]); if (!t) continue; const a = m.index, b = a + t.length; re.lastIndex = b; if (!tocca(a, b)) metti(tipo, a, b, t); } };
+    for (const t of ["IBAN", "Codice fiscale", "Email"]) schema(t);
+    // un dato già coperto per intero da un altro non si ripete; se sporge, si copre anche lui
+    for (const tipo of PERSONALI.slice(3).concat(PERSONALI.slice(0, 3))) for (const x of personali[i].filter((z) => z.tipo === tipo).sort((p, q) => q.b - q.a - p.b + p.a)) if (!presi.some(([a, b]) => x.a >= a && x.b <= b)) metti(tipo, x.a, x.b, s.slice(x.a, x.b).replace(/^[\s("«:]+|[\s,;:."»]+$/g, ""));
+    schema("Telefono");
+    return trovati;
+  });
 }
+export const cercaSegreti = (p, cosa) => cercaTutto([parole(p)], cosa)[0];
 export const testoNormale = (p) => p.toStructuredText("preserve-whitespace").asText().trim();
 
 /* ---- oscuramento ---- */

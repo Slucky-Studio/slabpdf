@@ -33,6 +33,15 @@ test("evidenziare: si aggancia alle parole come una selezione", () => {
   assert.deepEqual(seleziona(l, [400, 600], [500, 620]), []);
   const oltre = seleziona(l, mezzo(l[0]), [500, mezzo(l[4])[1]]); assert.equal(oltre.length, 2); assert.ok(Math.abs(oltre[1][2] - l[6][2]) < 0.2, "oltre la fine prende tutta la riga");
 });
+test("dati sensibili: nomi, indirizzi e altri dati, senza prendere il resto", () => {
+  const uno = (righe, tipi) => cercaSegreti(apriB(crea([righe])).loadPage(0), { dati: tipi }).map((x) => x.txt), nomi = (...r) => uno(r, ["Nome e cognome"]), vie = (...r) => uno(r, ["Indirizzo"]), altro = (t, r) => uno([r], [t]);
+  assert.deepEqual(nomi("Spedire a Mario Rossi entro lunedi"), ["Mario Rossi"]); assert.deepEqual(nomi("il Sig. Kowalczyk Zbigniew paga", "e Kowalczyk firma"), ["Kowalczyk Zbigniew", "Kowalczyk"]); assert.deepEqual(nomi("COGNOME / SURNAME", "QUARANTINI"), ["QUARANTINI"]);
+  assert.deepEqual(nomi("Pratica di Xavi Zorzut", "CF ZRZXVA80A01H501U"), ["Xavi Zorzut"], "nome raro, dal codice fiscale");
+  assert.deepEqual(vie("Abita in Via Monte Cavallo 14/B", "33081 AVIANO PN dal 2020"), ["Via Monte Cavallo 14/B 33081 AVIANO PN"]); assert.deepEqual(vie("Piazza XX Settembre, 5 - 33170 Pordenone"), ["Piazza XX Settembre, 5 - 33170 Pordenone"]); assert.deepEqual(vie("in Strada Pedemontana Centrale 22"), ["Strada Pedemontana Centrale 22"]);
+  assert.deepEqual(altro("Data e luogo di nascita", "nato a Udine il 14 maggio 1961"), ["14 maggio 1961", "Udine"]); assert.deepEqual(altro("Carta di pagamento", "Numero 4111 1111 1111 1112 ok"), []); assert.deepEqual(altro("Carta di pagamento", "Carta 4111 1111 1111 1111 ok"), ["4111 1111 1111 1111"]);
+  assert.deepEqual(altro("Partita IVA", "P.IVA 00743110157 fine"), ["00743110157"]); assert.deepEqual(altro("Targa", "Auto AB123CD grigia"), ["AB123CD"]); assert.deepEqual(altro("Documento d'identità", "Documento CA12345AB valido"), ["CA12345AB"]); assert.deepEqual(altro("Codici cliente e utenza", "Codice cliente 812 345 678"), ["812 345 678"]); assert.deepEqual(altro("Password e PIN", "PIN 4821 attivo"), ["4821"]);
+  for (const no of ["La Regione Friuli Venezia Giulia e il Comune di San Giorgio", "Reggio Emilia, Ospedale Santa Maria degli Angeli", "Inviare via PEC o via Internet entro 30 giorni", "Corso di Aggiornamento 2026, Articolo 12 Legge 104", "Il Consiglio di Stato e la Corte dei Conti"]) assert.deepEqual(uno([no], ["Nome e cognome", "Indirizzo", "Data e luogo di nascita", "Targa", "Codici cliente e utenza"]), [], no);
+});
 test("dati tipici: trova quelli veri e lascia stare date, importi e numeri corti", () => {
   const trova = (t, tipo) => cercaSegreti(apriB(crea([[t]])).loadPage(0), { dati: [tipo] }).map((x) => x.txt);
   assert.deepEqual(trova("CF: RSSMRA80A01H501U fine", "Codice fiscale"), ["RSSMRA80A01H501U"]);

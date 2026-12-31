@@ -1,7 +1,7 @@
 import { fileDi, quattro, senza, miei, registra } from "../lib/caratteri.js"; import * as AR from "../app/archivio.js";
 import { servi } from "../lib/rpc.js";
 import { apri, esegui, comprimi, mettiTesto, haStrato, intoccabile, trovaIn, haFirme } from "../lib/pdf-strumenti.js";
-import { leggiSegni, togliSegni, applicaSegni, parole, cercaSegreti, testoNormale, oscura } from "../lib/pdf-segni.js";
+import { leggiSegni, togliSegni, applicaSegni, parole, cercaTutto, testoNormale, oscura } from "../lib/pdf-segni.js";
 const ms = () => performance.now();
 let mupdf;
 const testoPagina = (p) => p.toStructuredText("preserve-whitespace").asText();
@@ -70,9 +70,9 @@ servi({
   async segnaSalva(blob, cambi) { const file = await caratteri(Object.values(cambi).flatMap((c) => c.metti || [])), d = apri(mupdf, await byte(blob)), r = applicaSegni(d, cambi, { mupdf, file }); d.destroy(); apri(mupdf, r.by.slice()).destroy(); return { blob: new Blob([r.by], { type: "application/pdf" }), pagine: r.pagine }; },
   /** Cerca cosa oscurare in tutto il documento (riapre il file: il testo può essere appena stato letto). */
   async segnaCerca(blob, cosa) {
-    const d = apri(mupdf, await byte(blob)), trovati = [], senzaTesto = [];
-    for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); if (!testoNormale(p)) senzaTesto.push(i); else for (const x of cercaSegreti(p, cosa)) trovati.push({ ...x, pag: i }); p.destroy(); }
-    d.destroy(); return { trovati, senzaTesto };
+    const d = apri(mupdf, await byte(blob)), trovati = [], senzaTesto = [], pagine = [];
+    for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i), l = parole(p); if (!l.length) senzaTesto.push(i); pagine.push(l); p.destroy(); }
+    d.destroy(); cercaTutto(pagine, cosa).forEach((l, pag) => l.forEach((x) => trovati.push({ ...x, pag }))); return { trovati, senzaTesto };
   },
   async segnaOscura(blob, segni, segreti) { const d = apri(mupdf, await byte(blob)), l = []; for (let i = 0; i < d.countPages(); i++) { const p = d.loadPage(i); l.push(...leggiSegni(p)); p.destroy(); } const r = oscura(mupdf, d, segni, segreti, undefined, await caratteri(l)); d.destroy(); const { by, ...resto } = r; return { ...resto, blob: new Blob([by], { type: "application/pdf" }) }; },
   // la libreria dei certificati si carica solo quando serve
