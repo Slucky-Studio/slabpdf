@@ -26,6 +26,13 @@ try {
   await apri("Estrai testo", "Bolletta", "Ricetta"); t = await esito(); assert.match(t, /Cavallo/); assert.match(t, /Farina/); ok("Estrai testo: un testo solo coi nomi dei file");
   await apri("Password", "Bolletta", "Contratto"); await p.fill("[data-id=pw]", "prova1"); await p.fill("[data-id=pw2]", "prova1"); t = await esito(); assert.match(t, /Bolletta \(protetto\)/); assert.match(t, /Contratto \(protetto\)/); ok("Password: la stessa per tutti");
   for (const s of ["Annota", "Firma", "Riordina"]) { await p.evaluate(() => __slab.ui.vai("str")); await att(300); await p.click(`#cat [data-t="${s}"]`); await att(300); assert.equal(await p.locator("#piufile").count(), 0, s); } ok("dove si lavora a mano resta un file solo");
+  // Recenti: si scelgono più documenti, o tutti, e si possono recuperare
+  await p.evaluate(() => __slab.ui.vai("home")); await att(500); const prima = (await nomi()).length, quanti = (n) => p.waitForFunction((n) => __slab.A.docs.length === n, n);
+  await p.click("#rsel"); assert.equal(await p.locator("#docs [data-sel]").count(), prima); assert.ok(await p.isDisabled("#esel")); await p.locator("#docs [data-sel]").nth(0).click(); await p.locator("#docs [data-sel]").nth(1).click(); assert.match(await p.textContent("#esel"), /\(2\)/); await foto("scelti");
+  await p.click("#esel"); await quanti(prima - 2); assert.equal(await p.textContent("#rsel"), "Seleziona"); ok("Recenti: elimina i selezionati");
+  await p.click("#annullo button"); await quanti(prima); ok("Recenti: Annulla li riporta tutti");
+  await p.click("#rsel"); await p.click("#etutti"); await att(400); await foto("tutti"); await p.click("#csi"); await quanti(0); assert.ok(await p.isHidden("#rsel")); assert.equal((await p.textContent("#ncest")).trim(), String(prima)); ok("Recenti: elimina tutti, finiscono in Eliminati di recente");
+  await p.click("#annullo button"); await quanti(prima); await p.click("#rsel"); await p.click("#rsel"); assert.equal(await p.locator("#docs .rg").count(), 5); ok("Recenti: Fine torna all'elenco normale");
   assert.deepEqual(errori, []);
 } catch (e) { console.log("NO " + e.message, errori); process.exitCode = 1; await foto("errore").catch(() => {}); }
 await ctx.close();

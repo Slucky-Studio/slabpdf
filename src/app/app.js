@@ -8,8 +8,33 @@ const quando = (t) => { const d = new Date(t), o = new Date(), g = (x) => new Da
 A.rigaDoc = (d, att = "doc") => `<button class="doc" data-${att}="${d.id}"><div class="mini">${d.copertina ? `<img src="${copertina(d)}" alt="">` : u(d.p ? "pdf" : "lucch")}</div><div><b>${esc(d.n)}</b><span>${d.p ? pag(d.p) : "Protetto"}, ${quando(d.data)}</span></div>${u("va")}</button>`;
 const mobile = (k, h) => `<div class="rg" data-rg="${k}"><button class="az a1" data-az="r" tabindex="-1">${u("matita")}Rinomina</button><button class="az a2" data-az="e" tabindex="-1">Elimina${u("cestino")}</button>${h}</div>`, rigaMobile = (d) => mobile("d:" + d.id, A.rigaDoc(d));
 const vuoto = '<p class="vuoto">Nessun documento. Tocca Scansiona o Importa per iniziare.</p>';
+/* In «Recenti» si possono scegliere più documenti: mentre si sceglie l'elenco li mostra tutti. */
+let scelti = null;
+function elencoRecenti() {
+  if (!A.docs.length) scelti = null;
+  const b = $("#rsel"), l = $("#docs"); b.hidden = !A.docs.length; b.textContent = scelti ? "Fine" : "Seleziona"; l.classList.toggle("spunte", !!scelti);
+  if (!scelti) return (l.innerHTML = A.docs.slice(0, 5).map(rigaMobile).join("") || vuoto);
+  for (const id of scelti) if (!A.docs.some((d) => d.id === id)) scelti.delete(id);
+  const n = scelti.size;
+  l.innerHTML = `<div class="selb"><button class="lastra" id="esel"${n ? "" : " disabled"}>Elimina selezionati${n ? ` (${n})` : ""}</button><button class="pieno rosso" id="etutti">Elimina tutti</button></div>` + A.docs.map((d) => A.rigaDoc(d, "sel").replace("<button ", `<button role="checkbox" aria-checked="${scelti.has(d.id)}" `)).join("");
+}
+$("#rsel").onclick = () => { scelti = scelti ? null : new Set(); elencoRecenti(); };
+ui.esce.home = () => { if (scelti) { scelti = null; elencoRecenti(); } };
+$("#docs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || !scelti) return;
+  if (b.dataset.sel) { const k = b.dataset.sel; scelti.has(k) ? scelti.delete(k) : scelti.add(k); return elencoRecenti(); }
+  if (b.id === "esel") return eliminaInsieme(A.docs.filter((d) => scelti.has(d.id)));
+  if (b.id === "etutti") { const l = [...A.docs]; apri("Eliminare tutti?", `<p class="nota2">${l.length === 1 ? "Il documento va" : `Tutti i ${l.length} documenti, anche quelli nelle cartelle, vanno`} in «Eliminati di recente»: ${l.length === 1 ? "lo puoi" : "li puoi"} recuperare per ${GIORNI} giorni.</p><button class="pieno grande rosso" id="csi">Elimina tutti</button><button class="lastra grande" data-chiudi style="margin-top:12px">Annulla</button>`, () => ($("#csi").onclick = () => { chiudi(); eliminaInsieme(l); })); }
+});
+async function eliminaInsieme(l) {
+  const via = Date.now(), fatti = []; let errore = "";
+  for (const d of l) try { await AR.butta(d.id, via); d.via = via; cestino.push(d); A.docs.splice(A.docs.indexOf(d), 1); fatti.push(d); } catch (e) { errore = e.message; }
+  scelti = null; elenchi();
+  if (errore) nota(`${l.length - fatti.length} non eliminati: ${errore}`);
+  if (fatti.length) nota(fatti.length === 1 ? "Eliminato" : `${fatti.length} documenti eliminati`, async () => { try { await ripristinaDoc(fatti.filter((d) => cestino.includes(d))); } catch (e) { nota("Non ripristinato: " + e.message); } });
+}
 function elenchi() {
-  $("#docs").innerHTML = A.docs.slice(0, 5).map(rigaMobile).join("") || vuoto; $("#tutti2").innerHTML = A.docs.map(rigaMobile).join("") || vuoto;
+  elencoRecenti(); $("#tutti2").innerHTML = A.docs.map(rigaMobile).join("") || vuoto;
   $("#cartelle").innerHTML = A.cart.map(({ nome, c }) => { const k = A.docs.filter((d) => d.c === nome).length; return mobile("c:" + esc(nome), `<button class="voce" data-qui="${esc(nome)}" data-cart="${esc(nome)}">${ic(c, "cart")}<div><b>${esc(nome)}</b><small>${k === 1 ? "1 documento" : k + " documenti"}</small></div>${u("va").replace("<svg", '<svg style="width:18px;color:var(--faint)"')}</button>`); }).join("") || '<p class="vuoto">Nessuna cartella. Tocca + per crearne una.</p>';
   $("#ncest").textContent = cestino.length || "";
 }
